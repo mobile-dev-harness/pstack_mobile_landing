@@ -1,0 +1,915 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0f1c2e" />
+  <title>pstack Mobile Landing · 移动端缺陷挖掘与实证修复档案</title>
+  <meta name="description" content="记录 pstack 在 AntennaPod、Jellyfin Android TV、Next Player 三个开源移动端仓库的缺陷发现、复现、最小修复与验证全链路实录。" />
+  <link rel="icon" type="image/svg+xml" href="./assets/mark.svg" />
+  <link rel="stylesheet" href="./assets/style.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#top">
+        <img src="./assets/mark.svg" alt="pstack mobile landing logo" width="30" height="30" />
+        <span>pstack mobile <span class="brand-suffix">/ landing</span></span>
+      </a>
+      <nav class="site-nav" aria-label="主导航">
+        <a href="#methodology">方法论闭环</a>
+        <a href="#cases">三大仓库实录</a>
+        <a href="#ledger">全量台账</a>
+        <a href="#artifacts">原始档案</a>
+        <a class="nav-cta" href="https://github.com/mobile-dev-harness/pstack_mobile_landing" target="_blank" rel="noopener noreferrer">
+          GitHub <span>↗</span>
+        </a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- HERO -->
+    <div class="hero-wrap">
+      <section class="container">
+        <div class="hero">
+          <div>
+            <div class="eyebrow">
+              <span class="status-dot" aria-hidden="true"></span>
+              <span>MOBILE-DEV-HARNESS / PSTACK FIELD RECORD</span>
+            </div>
+            <h1>让状态机缺陷，<br />无处藏身。</h1>
+            <p class="hero-description">
+              将 <strong>pstack</strong> 实证工作流（TLA+ / TLC 形式化穷举 + 白盒字节码审计 + 未改动代码复现 + 单职责最小修复）落地到三大活跃 Android 开源媒体客户端，完整沉淀每个问题如何被发现、复现、修复与验证。
+            </p>
+            <div class="hero-actions">
+              <a class="button button-primary" href="#cases">
+                <span>浏览三大仓库实录</span>
+                <span aria-hidden="true">↓</span>
+              </a>
+              <a class="button button-ghost" href="#ledger">
+                <span>查看 19+2 全量台账</span>
+                <span aria-hidden="true">→</span>
+              </a>
+            </div>
+            <p class="hero-note">
+              核对基线 2026-12-11 · AntennaPod / Jellyfin Android TV / Next Player<br />
+              所有 TLA+ 规范、TLC 反例、复现测试与 11 份 Unified Patch 均已同步归档至 GitHub。
+            </p>
+          </div>
+
+          <div class="blueprint-stage" aria-label="pstack 移动端实证引擎总览示意图">
+            <div class="stage-topline">
+              <span class="stage-topline-left"><i></i>PSTACK VERIFICATION ENGINE</span>
+              <span>TLC · TDD · CI</span>
+            </div>
+            <div class="blueprint-grid hero-canvas">
+              <svg viewBox="0 0 540 420" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="pstack 四阶段验证核心与三仓产出数据">
+                <defs>
+                  <linearGradient id="heroCardGrad" x1="140" y1="126" x2="400" y2="294" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#1e3656" />
+                    <stop offset="100%" stop-color="#122339" />
+                  </linearGradient>
+                  <linearGradient id="heroGlow" x1="0" y1="0" x2="540" y2="420" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#60a5fa" stop-opacity="0.35" />
+                    <stop offset="100%" stop-color="#34d399" stop-opacity="0.35" />
+                  </linearGradient>
+                </defs>
+
+                <!-- Subtle precision orbital rings -->
+                <ellipse cx="270" cy="210" rx="228" ry="132" transform="rotate(-14 270 210)" stroke="#4c709e" stroke-opacity="0.28" stroke-width="1" />
+                <ellipse cx="270" cy="210" rx="176" ry="102" transform="rotate(16 270 210)" stroke="#60a5fa" stroke-opacity="0.22" stroke-width="1" stroke-dasharray="4 6" />
+
+                <!-- Precision connectors -->
+                <path d="M120 90 V116 L168 142" stroke="#60a5fa" stroke-opacity="0.55" stroke-width="1.4" />
+                <path d="M420 90 V116 L372 142" stroke="#f87171" stroke-opacity="0.55" stroke-width="1.4" />
+                <path d="M120 330 V304 L168 278" stroke="#fbbf24" stroke-opacity="0.55" stroke-width="1.4" />
+                <path d="M420 330 V304 L372 278" stroke="#34d399" stroke-opacity="0.6" stroke-width="1.4" />
+                <circle cx="168" cy="142" r="3.5" fill="#60a5fa" />
+                <circle cx="372" cy="142" r="3.5" fill="#f87171" />
+                <circle cx="168" cy="278" r="3.5" fill="#fbbf24" />
+                <circle cx="372" cy="278" r="3.5" fill="#34d399" />
+
+                <!-- Top-left: Discover -->
+                <g>
+                  <rect x="20" y="24" width="194" height="66" rx="10" fill="#13243b" stroke="#39577f" stroke-width="1.2" />
+                  <circle cx="38" cy="44" r="4" fill="#60a5fa" />
+                  <text x="50" y="48" fill="#93c5fd" font-family="SFMono-Regular,Consolas,monospace" font-size="10.5" font-weight="700" letter-spacing="0.06em">01 · DISCOVER</text>
+                  <text x="34" y="72" fill="#f5f8fd" font-family="-apple-system,PingFang SC,sans-serif" font-size="13" font-weight="600">TLA+ 反例 + 字节码审计</text>
+                </g>
+
+                <!-- Top-right: Reproduce -->
+                <g>
+                  <rect x="326" y="24" width="194" height="66" rx="10" fill="#13243b" stroke="#5b3b4c" stroke-width="1.2" />
+                  <circle cx="344" cy="44" r="4" fill="#f87171" />
+                  <text x="356" y="48" fill="#fca5a5" font-family="SFMono-Regular,Consolas,monospace" font-size="10.5" font-weight="700" letter-spacing="0.06em">02 · REPRODUCE</text>
+                  <text x="340" y="72" fill="#f5f8fd" font-family="-apple-system,PingFang SC,sans-serif" font-size="13" font-weight="600">未改动源码 19/19 复现</text>
+                </g>
+
+                <!-- Bottom-left: Fix -->
+                <g>
+                  <rect x="20" y="330" width="194" height="66" rx="10" fill="#13243b" stroke="#615238" stroke-width="1.2" />
+                  <circle cx="38" cy="350" r="4" fill="#fbbf24" />
+                  <text x="50" y="354" fill="#fcd34d" font-family="SFMono-Regular,Consolas,monospace" font-size="10.5" font-weight="700" letter-spacing="0.06em">03 · MINIMAL FIX</text>
+                  <text x="34" y="378" fill="#f5f8fd" font-family="-apple-system,PingFang SC,sans-serif" font-size="13" font-weight="600">11 个单职责独立修复分支</text>
+                </g>
+
+                <!-- Bottom-right: Verify -->
+                <g>
+                  <rect x="326" y="330" width="194" height="66" rx="10" fill="#13243b" stroke="#2c6055" stroke-width="1.2" />
+                  <circle cx="344" cy="350" r="4" fill="#34d399" />
+                  <text x="356" y="354" fill="#6ee7b7" font-family="SFMono-Regular,Consolas,monospace" font-size="10.5" font-weight="700" letter-spacing="0.06em">04 · VERIFY</text>
+                  <text x="340" y="378" fill="#f5f8fd" font-family="-apple-system,PingFang SC,sans-serif" font-size="13" font-weight="600">模型收敛 + 单测 + 静态门禁</text>
+                </g>
+
+                <!-- Center core slate -->
+                <rect x="134" y="128" width="272" height="164" rx="14" fill="url(#heroCardGrad)" stroke="url(#heroGlow)" stroke-width="1.6" />
+                <text x="270" y="156" text-anchor="middle" fill="#bdd6fa" font-family="SFMono-Regular,Consolas,monospace" font-size="10.5" letter-spacing="0.12em">VERIFIED EVIDENCE CORE</text>
+                <text x="270" y="203" text-anchor="middle" fill="#ffffff" font-family="-apple-system,PingFang SC,sans-serif" font-size="38" font-weight="700">19 实锤</text>
+                <text x="270" y="226" text-anchor="middle" fill="#9fb5d1" font-family="SFMono-Regular,Consolas,monospace" font-size="11.5">+ 2 待验线索 · 3 个目标仓库</text>
+
+                <!-- 3 repo mini pills inside center card -->
+                <rect x="150" y="246" width="76" height="28" rx="6" fill="#0f1d30" stroke="#2c6055" />
+                <text x="188" y="264" text-anchor="middle" fill="#6ee7b7" font-family="SFMono-Regular,Consolas,monospace" font-size="10.5">AP · 3</text>
+
+                <rect x="232" y="246" width="76" height="28" rx="6" fill="#0f1d30" stroke="#39577f" />
+                <text x="270" y="264" text-anchor="middle" fill="#93c5fd" font-family="SFMono-Regular,Consolas,monospace" font-size="10.5">JF · 10+1</text>
+
+                <rect x="314" y="246" width="76" height="28" rx="6" fill="#0f1d30" stroke="#615238" />
+                <text x="352" y="264" text-anchor="middle" fill="#fcd34d" font-family="SFMono-Regular,Consolas,monospace" font-size="10.5">NP · 6+1</text>
+              </svg>
+            </div>
+            <div class="stage-footline">
+              <span>AntennaPod 9→5 states · Jellyfin 10/10 · NextPlayer 6 fixes</span>
+              <span>100% 源码可核查</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4-Column Spec Strip -->
+        <div class="spec-strip">
+          <div class="spec-cell">
+            <div class="spec-key">TARGET REPOS</div>
+            <div class="spec-val">3 个活跃开源仓库</div>
+            <div class="spec-sub">AntennaPod · Jellyfin TV · Next Player</div>
+          </div>
+          <div class="spec-cell">
+            <div class="spec-key">FINDINGS</div>
+            <div class="spec-val">19 实锤 + 2 线索</div>
+            <div class="spec-sub">全部实锤均在未改动源码上复现</div>
+          </div>
+          <div class="spec-cell">
+            <div class="spec-key">DELIVERABLES</div>
+            <div class="spec-val">11 个独立修复分支</div>
+            <div class="spec-sub">4 组已提 Issue/PR · 7 组本地待决策</div>
+          </div>
+          <div class="spec-cell">
+            <div class="spec-key">VERIFICATION</div>
+            <div class="spec-val">TLA+ · 单测 · 门禁 · CI</div>
+            <div class="spec-sub">显式声明已验范围与未运行边界</div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- SECTION 01: METHODOLOGY CLOSED LOOP -->
+    <section class="section" id="methodology" aria-labelledby="methodology-title">
+      <div class="container">
+        <div class="section-heading">
+          <div>
+            <div class="eyebrow">01 / CLOSED-LOOP METHODOLOGY</div>
+            <h2 id="methodology-title">先用反例击穿，再用实测证明。</h2>
+          </div>
+          <p>
+            不靠肉眼猜 Bug，也不交未验证补丁。<br />
+            点击切换任意阶段，查看 pstack 在移动端落地的硬性验收纪律。
+          </p>
+        </div>
+
+        <div class="diagram-panel">
+          <div class="diagram-header">
+            <div class="diagram-title-wrap">
+              <span>◆ PSTACK FOUR-STAGE EVIDENCE PIPELINE</span>
+            </div>
+            <div class="diagram-tabs" role="tablist" aria-label="切换四阶段详解">
+              <button type="button" class="diagram-tab active" role="tab" aria-selected="true" data-pipe-stage="discover">01 发现</button>
+              <button type="button" class="diagram-tab" role="tab" aria-selected="false" data-pipe-stage="reproduce">02 复现</button>
+              <button type="button" class="diagram-tab" role="tab" aria-selected="false" data-pipe-stage="fix">03 修复</button>
+              <button type="button" class="diagram-tab" role="tab" aria-selected="false" data-pipe-stage="verify">04 验证</button>
+            </div>
+          </div>
+
+          <div class="diagram-canvas blueprint-grid">
+            <svg viewBox="0 0 1080 284" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="pstack 发现 复现 修复 验证 四阶段闭环架构图">
+              <defs>
+                <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#8cb6ed" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                </marker>
+                <marker id="arrowAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#fbbf24" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                </marker>
+              </defs>
+
+              <!-- Step 00 Preflight Bar -->
+              <rect x="24" y="16" width="1032" height="42" rx="9" fill="#162740" stroke="#3c5a82" stroke-dasharray="5 5" />
+              <text x="44" y="42" fill="#fcd34d" font-family="SFMono-Regular,Consolas,monospace" font-size="11.5" font-weight="700">STEP 00 · PRE-FLIGHT GATE</text>
+              <text x="262" y="42" fill="#cbd8ea" font-family="-apple-system,PingFang SC,sans-serif" font-size="13">克隆后先核查 CONTRIBUTING.md · AGENTS.md · 组织 AI/LLM 政策与目标分支基线（禁止 AI 的仓库仅作本地技术研究）</text>
+
+              <!-- Arrows between stages -->
+              <line x1="258" y1="142" x2="288" y2="142" stroke="#8cb6ed" stroke-width="1.8" marker-end="url(#arrowBlue)" />
+              <line x1="524" y1="142" x2="554" y2="142" stroke="#8cb6ed" stroke-width="1.8" marker-end="url(#arrowBlue)" />
+              <line x1="790" y1="142" x2="820" y2="142" stroke="#8cb6ed" stroke-width="1.8" marker-end="url(#arrowBlue)" />
+
+              <!-- Stage 01: Discover -->
+              <g class="svg-clickable" data-pipe-node="discover" opacity="1">
+                <rect x="24" y="84" width="232" height="116" rx="12" fill="#172c48" stroke="#60a5fa" stroke-width="1.6" />
+                <text x="42" y="110" fill="#93c5fd" font-family="SFMono-Regular,Consolas,monospace" font-size="11" font-weight="700">01 / DISCOVER</text>
+                <text x="42" y="138" fill="#ffffff" font-family="-apple-system,PingFang SC,sans-serif" font-size="16" font-weight="600">形式化 + 白盒发现</text>
+                <text x="42" y="162" fill="#b8c7dc" font-family="-apple-system,PingFang SC,sans-serif" font-size="12.5">TLA+ / TLC 2–7 步最短反例</text>
+                <text x="42" y="182" fill="#8fa6c4" font-family="SFMono-Regular,Consolas,monospace" font-size="10.2">Compose · smbj · RFC3986</text>
+              </g>
+
+              <!-- Stage 02: Reproduce -->
+              <g class="svg-clickable" data-pipe-node="reproduce" opacity="0.45">
+                <rect x="290" y="84" width="232" height="116" rx="12" fill="#172c48" stroke="#f87171" stroke-width="1.6" />
+                <text x="308" y="110" fill="#fca5a5" font-family="SFMono-Regular,Consolas,monospace" font-size="11" font-weight="700">02 / REPRODUCE</text>
+                <text x="308" y="138" fill="#ffffff" font-family="-apple-system,PingFang SC,sans-serif" font-size="16" font-weight="600">未改动源码先跑挂</text>
+                <text x="308" y="162" fill="#b8c7dc" font-family="-apple-system,PingFang SC,sans-serif" font-size="12.5">反例 1:1 翻译为自动化失败测试</text>
+                <text x="308" y="182" fill="#8fa6c4" font-family="SFMono-Regular,Consolas,monospace" font-size="10">Robolectric · Kotest · HttpServer</text>
+              </g>
+
+              <!-- Stage 03: Fix -->
+              <g class="svg-clickable" data-pipe-node="fix" opacity="0.45">
+                <rect x="556" y="84" width="232" height="116" rx="12" fill="#172c48" stroke="#fbbf24" stroke-width="1.6" />
+                <text x="574" y="110" fill="#fcd34d" font-family="SFMono-Regular,Consolas,monospace" font-size="11" font-weight="700">03 / MINIMAL FIX</text>
+                <text x="574" y="138" fill="#ffffff" font-family="-apple-system,PingFang SC,sans-serif" font-size="16" font-weight="600">单职责最小根因修复</text>
+                <text x="574" y="162" fill="#b8c7dc" font-family="-apple-system,PingFang SC,sans-serif" font-size="12.5">按根因域拆分为 11 个独立分支</text>
+                <text x="574" y="182" fill="#8fa6c4" font-family="SFMono-Regular,Consolas,monospace" font-size="10.2">零无关重构 · 伴随回归单测</text>
+              </g>
+
+              <!-- Stage 04: Verify -->
+              <g class="svg-clickable" data-pipe-node="verify" opacity="0.45">
+                <rect x="822" y="84" width="234" height="116" rx="12" fill="#172c48" stroke="#34d399" stroke-width="1.6" />
+                <text x="840" y="110" fill="#6ee7b7" font-family="SFMono-Regular,Consolas,monospace" font-size="11" font-weight="700">04 / VERIFY</text>
+                <text x="840" y="138" fill="#ffffff" font-family="-apple-system,PingFang SC,sans-serif" font-size="16" font-weight="600">模型收敛 + 门禁全绿</text>
+                <text x="840" y="162" fill="#b8c7dc" font-family="-apple-system,PingFang SC,sans-serif" font-size="12.5">修复模型 exit 0 + 静态检查 + CI</text>
+                <text x="840" y="182" fill="#8fa6c4" font-family="SFMono-Regular,Consolas,monospace" font-size="10">Checkstyle · Detekt · ktlint · CI</text>
+              </g>
+
+              <!-- Quarantine branch from Reproduce -->
+              <path d="M406 200 V245 H468" stroke="#fbbf24" stroke-opacity="0.7" stroke-width="1.4" stroke-dasharray="4 4" marker-end="url(#arrowAmber)" />
+              <rect x="476" y="224" width="580" height="42" rx="9" fill="#132135" stroke="#5d4f32" />
+              <text x="494" y="250" fill="#fcd34d" font-family="SFMono-Regular,Consolas,monospace" font-size="11.5" font-weight="700">ISOLATION RULE</text>
+              <text x="618" y="250" fill="#cbd8ea" font-family="-apple-system,PingFang SC,sans-serif" font-size="12.5">尚未跑真代码实测的 2 条线索（LEAD-01 / LEAD-02）严格隔离，不提 PR</text>
+            </svg>
+          </div>
+
+          <div class="diagram-explain">
+            <span class="diagram-explain-tag" id="pipeline-explain-tag">STAGE 01 · DISCOVER</span>
+            <p id="pipeline-explain-text"></p>
+          </div>
+        </div>
+
+        <div class="card-grid-3">
+          <article class="info-card">
+            <span class="info-card-index">01</span>
+            <h3>模型原子步对齐真实中断点</h3>
+            <p>每个 TLA+ Action 严格映射主线程不可分方法或真实的 <code>Dispatchers.IO</code> 挂起点，绝不把可被打断的两步异步操作捏成一步，从而稳定抓出 2–7 步竞态反例。</p>
+            <div class="info-card-foot">TLA+ / TLC · tla2tools.jar v1.7.4</div>
+          </article>
+          <article class="info-card">
+            <span class="info-card-index">02</span>
+            <h3>不信猜测，直查字节码与真运行态</h3>
+            <p>面对 <code>smbj-0.14.0</code> 的 <code>DiskShare</code> 缓存复用、Compose 重组时 <code>DisposableEffect</code> 漏 key 与 WebDAV 特殊字符，一律以字节码、Robolectric 和真实本地 <code>HttpServer</code> 取证。</p>
+            <div class="info-card-foot">principle-prove-it-works · TDD</div>
+          </article>
+          <article class="info-card">
+            <span class="info-card-index">03</span>
+            <h3>写清验证边界，不把绿灯吹成全覆盖</h3>
+            <p>每个仓库都把「跑通的测试与静态门禁」和「尚未运行的真机/模拟器/全仓任务」分开列明，确保团队与维护者一眼看清可信边界。</p>
+            <div class="info-card-foot">Honest Verification Disclosure</div>
+          </article>
+        </div>
+
+        <div class="callout-panel">
+          <div>
+            <div class="eyebrow" style="color: #fcd34d;">REAL-WORLD POSTMORTEM</div>
+            <h3>前置教训：先审 AI 贡献政策，再触外部 PR</h3>
+            <p>在 <code>jellyfin/jellyfin-androidtv</code> 上，尽管本地全仓 151 tasks 与 Detekt 全绿，但两条 Issue 因未用官方模板且触及 Jellyfin 严格的 LLM/AI 禁用政策被关闭。这条真实教训已固化为第 0 步硬闸门。</p>
+          </div>
+          <ul class="callout-list">
+            <li><span class="callout-arrow">↗</span><span><strong>尊重社区红线</strong> 禁止 AI 参与的仓库立即停止推送（如暂停 Jellyfin 第 3 分支），仅保留本地技术复盘。</span></li>
+            <li><span class="callout-arrow">↗</span><span><strong>优先 AI 友好仓库</strong> 优先投入明确提供 <code>AGENTS.md</code>（如 <code>nextplayer</code>）或欢迎精准验证补丁（如 <code>AntennaPod</code>）的项目。</span></li>
+            <li><span class="callout-arrow">↗</span><span><strong>最小粒度单职责提交</strong> 像 AntennaPod PR #9002（+8 行）和 #9003（+4 行）一样，让维护者 2 分钟内就能完整审计通过。</span></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 02: THREE REPOSITORIES DEEP DIVES -->
+    <section class="section section-alt" id="cases" aria-labelledby="cases-title">
+      <div class="container">
+        <div class="section-heading">
+          <div>
+            <div class="eyebrow">02 / REPOSITORY DEEP DIVES</div>
+            <h2 id="cases-title">三大仓库，手绘级图谱与源码实录。</h2>
+          </div>
+          <p>
+            切换仓库查看专属架构 / 状态机交互图，<br />
+            下方逐案展开「发现 → 复现 → 修复 → 验证」全量证据与真实 Diff。
+          </p>
+        </div>
+
+        <!-- Repo Switcher -->
+        <div class="repo-switcher" role="tablist" aria-label="选择目标仓库">
+          <button type="button" class="repo-tab-btn active" role="tab" aria-selected="true" data-repo-tab="antennapod">
+            <div class="repo-tab-top">
+              <span class="repo-tab-num">REPO 01</span>
+              <span class="pill pill-green">CI 12/12 · APPROVED</span>
+            </div>
+            <div class="repo-tab-name">AntennaPod / AntennaPod</div>
+            <div class="repo-tab-meta">3 个实锤缺陷 · 2 Issue / 2 PR · 睡眠定时器状态机</div>
+          </button>
+
+          <button type="button" class="repo-tab-btn" role="tab" aria-selected="false" data-repo-tab="jellyfin">
+            <div class="repo-tab-top">
+              <span class="repo-tab-num">REPO 02</span>
+              <span class="pill pill-red">触及 AI 政策已停推</span>
+            </div>
+            <div class="repo-tab-name">jellyfin / jellyfin-androidtv</div>
+            <div class="repo-tab-meta">10 实锤 + 1 线索 · 3 分支 · 队列与异步流竞态</div>
+          </button>
+
+          <button type="button" class="repo-tab-btn" role="tab" aria-selected="false" data-repo-tab="nextplayer">
+            <div class="repo-tab-top">
+              <span class="repo-tab-num">REPO 03</span>
+              <span class="pill pill-amber">6 本地分支待推</span>
+            </div>
+            <div class="repo-tab-name">anilbeesetti / nextplayer</div>
+            <div class="repo-tab-meta">6 实锤 + 1 线索 · 自带 AGENTS.md · Compose &amp; 网络协议栈</div>
+          </button>
+        </div>
+
+        <!-- Dynamic Repo Summary Header -->
+        <div class="repo-summary-bar" id="repo-summary-slot"></div>
+
+        <!-- DIAGRAM 2A: ANTENNAPOD INTERACTIVE BUGGY <-> FIXED STATE MACHINE -->
+        <div class="diagram-panel" data-repo-diagram="antennapod">
+          <div class="diagram-header">
+            <div class="diagram-title-wrap">
+              <span>◆ ANTENNAPOD · SLEEPTIMER × MEDIA3PLAYBACKSERVICE STATE MACHINE</span>
+            </div>
+            <div class="diagram-tabs" role="tablist" aria-label="切换故障态与修复态状态机">
+              <button type="button" class="diagram-tab active-danger" data-ap-mode="buggy">故障状态机（9 状态 · 4 违规）</button>
+              <button type="button" class="diagram-tab" data-ap-mode="fixed">修复后状态机（5 状态 · exit 0）</button>
+            </div>
+          </div>
+
+          <div class="diagram-canvas blueprint-grid">
+            <!-- BUGGY SVG -->
+            <svg id="svg-antennapod-buggy" viewBox="0 0 1040 426" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="AntennaPod 故障状态机：9 状态与 4 个违规红框状态">
+              <defs>
+                <marker id="apArrOk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+                  <path d="M1 1.5 L8.5 5 L1 8.5" fill="none" stroke="#6ea2dc" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                </marker>
+                <marker id="apArrBug" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                  <path d="M1 1.5 L8.5 5 L1 8.5" fill="none" stroke="#f87171" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                </marker>
+              </defs>
+
+              <!-- Legend row -->
+              <rect x="24" y="14" width="12" height="12" rx="3" fill="#173055" stroke="#60a5fa" />
+              <text x="44" y="24" fill="#b8c7dc" font-size="11.5" font-family="-apple-system,PingFang SC,sans-serif">初始态 Idle</text>
+              <rect x="136" y="14" width="12" height="12" rx="3" fill="#13333d" stroke="#34d399" />
+              <text x="156" y="24" fill="#b8c7dc" font-size="11.5" font-family="-apple-system,PingFang SC,sans-serif">正常激活态</text>
+              <rect x="248" y="14" width="12" height="12" rx="3" fill="#3a1924" stroke="#f87171" stroke-width="1.5" />
+              <text x="268" y="24" fill="#fecaca" font-size="11.5" font-family="-apple-system,PingFang SC,sans-serif">TLC 违规态（4 条不变式击穿）</text>
+
+              <!-- Edges: Idle -> Episode / Clock -->
+              <path d="M180 218 H212 V94 H244" stroke="#6ea2dc" stroke-width="1.5" marker-end="url(#apArrOk)" />
+              <path d="M180 242 H212 V346 H244" stroke="#6ea2dc" stroke-width="1.5" marker-end="url(#apArrOk)" />
+              <rect x="172" y="68" width="68" height="19" rx="4" fill="#122339" stroke="#39577f" />
+              <text x="206" y="81" text-anchor="middle" fill="#93c5fd" font-family="SFMono-Regular,Consolas,monospace" font-size="9.5">start 1-ep</text>
+              <rect x="172" y="354" width="68" height="19" rx="4" fill="#122339" stroke="#39577f" />
+              <text x="206" y="367" text-anchor="middle" fill="#93c5fd" font-family="SFMono-Regular,Consolas,monospace" font-size="9.5">start 30m</text>
+
+              <!-- Edges: >10s -> <10s -->
+              <line x1="354" y1="126" x2="354" y2="178" stroke="#6ea2dc" stroke-width="1.5" marker-end="url(#apArrOk)" />
+              <text x="364" y="156" fill="#8fa6c4" font-family="SFMono-Regular,Consolas,monospace" font-size="10">enter &lt;10s</text>
+
+              <line x1="464" y1="346" x2="508" y2="346" stroke="#6ea2dc" stroke-width="1.5" marker-end="url(#apArrOk)" />
+              <text x="466" y="336" fill="#8fa6c4" font-family="SFMono-Regular,Consolas,monospace" font-size="10">&lt;10s</text>
+
+              <!-- Red Counterexample Edges -->
+              <!-- Episode >10s -> ZOMBIE -->
+              <path d="M464 82 H516 V74 H568" stroke="#f87171" stroke-width="2" marker-end="url(#apArrBug)" />
+              <rect x="472" y="48" width="90" height="20" rx="4" fill="#2d1620" stroke="#f87171" stroke-opacity="0.5" />
+              <text x="517" y="62" text-anchor="middle" fill="#fecaca" font-family="SFMono-Regular,Consolas,monospace" font-size="9.5">seekTo(end)</text>
+
+              <!-- Episode >10s -> DANGLING -->
+              <path d="M464 106 H516 V164 H568" stroke="#f87171" stroke-width="2" marker-end="url(#apArrBug)" />
+              <rect x="472" y="128" width="90" height="20" rx="4" fill="#2d1620" stroke="#f87171" stroke-opacity="0.5" />
+              <text x="517" y="142" text-anchor="middle" fill="#fecaca" font-family="SFMono-Regular,Consolas,monospace" font-size="9.5">ends naturally</text>
+
+              <!-- Episode <10s -> Episode LEAKED -->
+              <path d="M464 214 H516 V246 H568" stroke="#f87171" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#apArrBug)" />
+              <rect x="472" y="220" width="88" height="20" rx="4" fill="#2d1620" stroke="#f87171" stroke-opacity="0.5" />
+              <text x="516" y="234" text-anchor="middle" fill="#fecaca" font-family="SFMono-Regular,Consolas,monospace" font-size="9.5">reset/extend</text>
+
+              <!-- Clock <10s -> Clock LEAKED -->
+              <line x1="726" y1="346" x2="778" y2="346" stroke="#f87171" stroke-width="2" marker-end="url(#apArrBug)" />
+              <rect x="730" y="318" width="44" height="19" rx="4" fill="#2d1620" stroke="#f87171" stroke-opacity="0.5" />
+              <text x="752" y="331" text-anchor="middle" fill="#fecaca" font-family="SFMono-Regular,Consolas,monospace" font-size="9.5">reset</text>
+
+              <!-- Node: Idle -->
+              <rect x="24" y="196" width="156" height="68" rx="11" fill="#173055" stroke="#60a5fa" stroke-width="1.6" />
+              <text x="102" y="224" text-anchor="middle" fill="#ffffff" font-family="-apple-system,PingFang SC,sans-serif" font-size="14.5" font-weight="600">Idle</text>
+              <text x="102" y="246" text-anchor="middle" fill="#93c5fd" font-family="SFMono-Regular,Consolas,monospace" font-size="10.5">sleepTimer = null</text>
+
+              <!-- Node: Episode >10s -->
+              <rect x="246" y="62" width="218" height="64" rx="11" fill="#13333d" stroke="#34d399" stroke-width="1.4" />
+              <text x="355" y="88" text-anchor="middle" fill="#ffffff" font-family="-apple-system,PingFang SC,sans-serif" font-size="13.5" font-weight="600">EpisodeTimer (&gt;10s)</text>
+              <text x="355" y="110" text-anchor="middle" fill="#6ee7b7" font-family="SFMono-Regular,Consolas,monospace" font-size="10.5">busReg=T · shake=F</text>
+
+              <!-- Node: Episode <10s -->
+              <rect x="246" y="180" width="218" height="64" rx="11" fill="#13333d" stroke="#34d399" stroke-width="1.4" />
+              <text x="355" y="206" text-anchor="middle" fill="#ffffff" font-family="-apple-system,PingFang SC,sans-serif" font-size="13.5" font-weight="600">EpisodeTimer (&lt;10s)</text>
+              <text x="355" y="228" text-anchor="middle" fill="#6ee7b7" font-family="SFMono-Regular,Consolas,monospace" font-size="10.5">busReg=T · Shake ON</text>
+
+              <!-- Node: Clock >10s -->
+              <rect x="246" y="314" width="218" height="64" rx="11" fill="#13333d" stroke="#34d399" stroke-width="1.4" />
+              <text x="355" y="340" text-anchor="middle" fill="#ffffff" font-family="-apple-system,PingFang SC,sans-serif" font-size="13.5" font-weight="600">ClockTimer (&gt;10s)</text>
+              <text x="355" y="362" text-anchor="middle" fill="#6ee7b7" font-family="SFMono-Regular,Consolas,monospace" font-size="10.5">busReg=T · shake=F</text>
+
+              <!-- Node: Clock <10s -->
+              <rect x="510" y="314" width="216" height="64" rx="11" fill="#13333d" stroke="#34d399" stroke-width="1.4" />
+              <text x="618" y="340" text-anchor="middle" fill="#ffffff" font-family="-apple-system,PingFang SC,sans-serif" font-size="13.5" font-weight="600">ClockTimer (&lt;10s)</text>
+              <text x="618" y="362" text-anchor="middle" fill="#6ee7b7" font-family="SFMono-Regular,Consolas,monospace" font-size="10.5">busReg=T · Shake ON</text>
+
+              <!-- BUG 1: ZOMBIE -->
+              <rect x="570" y="34" width="446" height="76" rx="11" fill="#321722" stroke="#f87171" stroke-width="2" />
+              <text x="588" y="60" fill="#fca5a5" font-family="SFMono-Regular,Consolas,monospace" font-size="10.5" font-weight="700">BUG AP-01 · 2-STEP COUNTEREXAMPLE · BREAKS NoZombieTimer</text>
+              <text x="588" y="83" fill="#ffffff" font-family="-apple-system,PingFang SC,sans-serif" font-size="14" font-weight="600">ZOMBIE：service=null，EventBus + Shake + Sticky 全泄漏</text>
+              <text x="588" y="101" fill="#e5b8c2" font-family="-apple-system,PingFang SC,sans-serif" font-size="11.5">关闭按钮失效，后续剧集最后 10s 幽灵降音/暂停（命中 #8712）</text>
+
+              <!-- BUG 2: DANGLING -->
+              <rect x="570" y="128" width="446" height="72" rx="11" fill="#321722" stroke="#f87171" stroke-width="2" />
+              <text x="588" y="153" fill="#fca5a5" font-family="SFMono-Regular,Consolas,monospace" font-size="10.5" font-weight="700">BUG AP-02 · 2-STEP COUNTEREXAMPLE · BREAKS AutoEnableNotBlocked</text>
+              <text x="588" y="176" fill="#ffffff" font-family="-apple-system,PingFang SC,sans-serif" font-size="14" font-weight="600">DANGLING：自然播完残留死引用，永久阻断自动定时</text>
+              <text x="588" y="193" fill="#e5b8c2" font-family="SFMono-Regular,Consolas,monospace" font-size="11">Media3PlaybackService:441 (sleepTimer == null) 恒为 false</text>
+
+              <!-- BUG 3a: Episode LEAKED -->
+              <rect x="570" y="218" width="446" height="56" rx="11" fill="#2c1922" stroke="#f87171" stroke-width="1.5" stroke-dasharray="5 3" />
+              <text x="588" y="241" fill="#fca5a5" font-family="SFMono-Regular,Consolas,monospace" font-size="10.5" font-weight="700">VIOLATION · EpisodeTimer &gt;10s (LEAKED ShakeListener)</text>
+              <text x="588" y="261" fill="#e5b8c2" font-family="-apple-system,PingFang SC,sans-serif" font-size="12">继承 notifyAboutExpiry() 且重置/延长后未注销加速度计</text>
+
+              <!-- BUG 3b: Clock LEAKED -->
+              <rect x="780" y="310" width="236" height="72" rx="11" fill="#321722" stroke="#f87171" stroke-width="2" />
+              <text x="796" y="334" fill="#fca5a5" font-family="SFMono-Regular,Consolas,monospace" font-size="10" font-weight="700">BUG AP-03 · 3-STEP</text>
+              <text x="796" y="356" fill="#ffffff" font-family="-apple-system,PingFang SC,sans-serif" font-size="13.5" font-weight="600">Clock &gt;10s LEAKED</text>
+              <text x="796" y="373" fill="#e5b8c2" font-family="-apple-system,PingFang SC,sans-serif" font-size="11">加速度计持续耗电误触</text>
+            </svg>
+
+            <!-- FIXED SVG -->
+            <svg id="svg-antennapod-fixed" hidden viewBox="0 0 1040 318" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="AntennaPod 修复后状态机：收敛为 5 个干净状态，6 条不变式全绿">
+              <defs>
+                <marker id="apFixedArr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+                  <path d="M1 1.5 L8.5 5 L1 8.5" fill="none" stroke="#34d399" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                </marker>
+              </defs>
+
+              <!-- Center Verified Banner -->
+              <rect x="292" y="138" width="700" height="44" rx="10" fill="#102c2c" stroke="#34d399" stroke-width="1.4" />
+              <text x="642" y="165" text-anchor="middle" fill="#6ee7b7" font-family="SFMono-Regular,Consolas,monospace" font-size="12" font-weight="700">✓ TLC VERIFIED · 5 CLEAN STATES · 20 STEPS · 6/6 INVARIANTS PASS (EXIT 0)</text>
+
+              <!-- Idle -> Episode / Clock -->
+              <path d="M214 146 H252 V74 H290" stroke="#34d399" stroke-width="1.6" marker-end="url(#apFixedArr)" />
+              <path d="M214 174 H252 V244 H290" stroke="#34d399" stroke-width="1.6" marker-end="url(#apFixedArr)" />
+              <text x="220" y="64" fill="#6ee7b7" font-family="SFMono-Regular,Consolas,monospace" font-size="10">start 1-ep</text>
+              <text x="220" y="266" fill="#6ee7b7" font-family="SFMono-Regular,Consolas,monospace" font-size="10">start clock</text>
+
+              <!-- Episode >10s <-> <10s -->
+              <path d="M562 60 H698" stroke="#34d399" stroke-width="1.6" marker-end="url(#apFixedArr)" />
+              <text x="630" y="51" text-anchor="middle" fill="#a7f3d0" font-family="SFMono-Regular,Consolas,monospace" font-size="10.5">enter last 10s</text>
+              <path d="M700 88 H564" stroke="#34d399" stroke-width="1.6" marker-end="url(#apFixedArr)" />
+              <text x="632" y="106" text-anchor="middle" fill="#6ee7b7" font-family="SFMono-Regular,Consolas,monospace" font-size="10">reset (Shake off)</text>
+
+              <!-- Clock >10s <-> <10s -->
+              <path d="M562 232 H698" stroke="#34d399" stroke-width="1.6" marker-end="url(#apFixedArr)" />
+              <text x="630" y="223" text-anchor="middle" fill="#a7f3d0" font-family="SFMono-Regular,Consolas,monospace" font-size="10.5">enter last 10s</text>
+              <path d="M700 260 H564" stroke="#34d399" stroke-width="1.6" marker-end="url(#apFixedArr)" />
+              <text x="632" y="278" text-anchor="middle" fill="#6ee7b7" font-family="SFMono-Regular,Consolas,monospace" font-size="10">reset (Shake off)</text>
+
+              <!-- Return to Idle arrows -->
+              <path d="M846 38 V18 H122 V120" stroke="#60a5fa" stroke-width="1.4" stroke-dasharray="4 4" marker-end="url(#apFixedArr)" />
+              <text x="484" y="13" text-anchor="middle" fill="#93c5fd" font-family="SFMono-Regular,Consolas,monospace" font-size="10">episode finishes naturally / user disables → stop() + sleepTimer = null</text>
+
+              <path d="M846 280 V300 H122 V198" stroke="#60a5fa" stroke-width="1.4" stroke-dasharray="4 4" marker-end="url(#apFixedArr)" />
+              <text x="484" y="313" text-anchor="middle" fill="#93c5fd" font-family="SFMono-Regular,Consolas,monospace" font-size="10">clock expires / user disables → stop() + sleepTimer = null</text>
+
+              <!-- 5 Clean State Nodes -->
+              <rect x="32" y="122" width="182" height="74" rx="12" fill="#173055" stroke="#60a5fa" stroke-width="1.8" />
+              <text x="123" y="153" text-anchor="middle" fill="#ffffff" font-family="-apple-system,PingFang SC,sans-serif" font-size="15.5" font-weight="600">Idle (Clean)</text>
+              <text x="123" y="176" text-anchor="middle" fill="#93c5fd" font-family="SFMono-Regular,Consolas,monospace" font-size="10.5">ref=null · bus=F · shake=F</text>
+
+              <rect x="292" y="40" width="270" height="68" rx="12" fill="#13333d" stroke="#34d399" stroke-width="1.6" />
+              <text x="427" y="69" text-anchor="middle" fill="#ffffff" font-family="-apple-system,PingFang SC,sans-serif" font-size="14" font-weight="600">EpisodeTimer (&gt;10s)</text>
+              <text x="427" y="92" text-anchor="middle" fill="#6ee7b7" font-family="SFMono-Regular,Consolas,monospace" font-size="10.5">seekTo(end) 安全忽略 · shake=F</text>
+
+              <rect x="702" y="40" width="290" height="68" rx="12" fill="#13333d" stroke="#34d399" stroke-width="1.6" />
+              <text x="847" y="69" text-anchor="middle" fill="#ffffff" font-family="-apple-system,PingFang SC,sans-serif" font-size="14" font-weight="600">EpisodeTimer (&lt;10s · Shake)</text>
+              <text x="847" y="92" text-anchor="middle" fill="#6ee7b7" font-family="SFMono-Regular,Consolas,monospace" font-size="10.5">到期必调 stop() 并置 null</text>
+
+              <rect x="292" y="210" width="270" height="68" rx="12" fill="#13333d" stroke="#34d399" stroke-width="1.6" />
+              <text x="427" y="239" text-anchor="middle" fill="#ffffff" font-family="-apple-system,PingFang SC,sans-serif" font-size="14" font-weight="600">ClockTimer (&gt;10s)</text>
+              <text x="427" y="262" text-anchor="middle" fill="#6ee7b7" font-family="SFMono-Regular,Consolas,monospace" font-size="10.5">重置/延长后 shake=F</text>
+
+              <rect x="702" y="210" width="290" height="68" rx="12" fill="#13333d" stroke="#34d399" stroke-width="1.6" />
+              <text x="847" y="239" text-anchor="middle" fill="#ffffff" font-family="-apple-system,PingFang SC,sans-serif" font-size="14" font-weight="600">ClockTimer (&lt;10s · Shake)</text>
+              <text x="847" y="262" text-anchor="middle" fill="#6ee7b7" font-family="SFMono-Regular,Consolas,monospace" font-size="10.5">按需重建 · 退出即注销</text>
+            </svg>
+          </div>
+
+          <div class="diagram-explain">
+            <span class="diagram-explain-tag" id="ap-explain-tag">BUGGY MODEL · 9 STATES · 4 INVARIANTS BROKEN</span>
+            <p id="ap-explain-text">未修复前，TLC 在 9 个可达状态中击穿全部 4 条业务不变式：2 步抵达 ZOMBIE（EventBus + 加速度计 + 通知栏 Sticky 全泄漏，命中 #8712），2 步抵达 DANGLING（永久阻断自动定时），3 步抵达 LEAKED（摇一摇/延长后加速度计常驻耗电）。</p>
+          </div>
+        </div>
+
+        <!-- DIAGRAM 2B: JELLYFIN INTERACTIVE DUAL DIAGRAM -->
+        <div class="diagram-panel" data-repo-diagram="jellyfin" hidden>
+          <div class="diagram-header">
+            <div class="diagram-title-wrap">
+              <span>◆ JELLYFIN ANDROID TV · PLAYBACK:CORE FORMAL MODELS</span>
+            </div>
+            <div class="diagram-tabs" role="tablist" aria-label="切换 Jellyfin 视图">
+              <button type="button" class="diagram-tab active" data-jf-mode="race">MediaStreamService 协程竞态时序</button>
+              <button type="button" class="diagram-tab" data-jf-mode="queue">QueueLifecycle.tla 不变式反例图谱</button>
+            </div>
+          </div>
+
+          <div class="diagram-canvas blueprint-grid">
+            <!-- JELLYFIN RACE SEQUENCE SVG -->
+            <svg id="svg-jellyfin-race" viewBox="0 0 1040 416" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Jellyfin MediaStreamService 异步流解析竞态时序图">
+              <defs>
+                <marker id="jfArr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+                  <path d="M1 1.5 L8.5 5 L1 8.5" fill="none" stroke="#93c5fd" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                </marker>
+                <marker id="jfErr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                  <path d="M1 1.5 L8.5 5 L1 8.5" fill="none" stroke="#f87171" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                </marker>
+              </defs>
+
+              <!-- 4 Actor Boxes -->
+              <rect x="40" y="18" width="186" height="44" rx="9" fill="#172c48" stroke="#60a5fa" />
+              <text x="133" y="45" text-anchor="middle" fill="#ffffff" font-family="SFMono-Regular,Consolas,monospace" font-size="12" font-weight="600">QueueService (Main)</text>
+
+              <rect x="296" y="18" width="194" height="44" rx="9" fill="#172c48" stroke="#60a5fa" />
+              <text x="393" y="45" text-anchor="middle" fill="#ffffff" font-family="SFMono-Regular,Consolas,monospace" font-size="12" font-weight="600">MediaStreamService</text>
+
+              <rect x="560" y="18" width="190" height="44" rx="9" fill="#172c48" stroke="#fbbf24" />
+              <text x="655" y="45" text-anchor="middle" fill="#fcd34d" font-family="SFMono-Regular,Consolas,monospace" font-size="12" font-weight="600">Dispatchers.IO</text>
+
+              <rect x="820" y="18" width="180" height="44" rx="9" fill="#172c48" stroke="#34d399" />
+              <text x="910" y="45" text-anchor="middle" fill="#6ee7b7" font-family="SFMono-Regular,Consolas,monospace" font-size="12" font-weight="600">PlayerBackend</text>
+
+              <!-- Lifelines -->
+              <line x1="133" y1="62" x2="133" y2="332" stroke="#39577f" stroke-dasharray="4 5" />
+              <line x1="393" y1="62" x2="393" y2="332" stroke="#39577f" stroke-dasharray="4 5" />
+              <line x1="655" y1="62" x2="655" y2="332" stroke="#39577f" stroke-dasharray="4 5" />
+              <line x1="910" y1="62" x2="910" y2="332" stroke="#39577f" stroke-dasharray="4 5" />
+
+              <!-- Step 1: Select A -> Suspend on IO -->
+              <line x1="133" y1="98" x2="389" y2="98" stroke="#93c5fd" stroke-width="1.6" marker-end="url(#jfArr)" />
+              <text x="261" y="90" text-anchor="middle" fill="#dbe8f9" font-family="SFMono-Regular,Consolas,monospace" font-size="11">1. entry = A (onEach)</text>
+              <line x1="393" y1="98" x2="651" y2="98" stroke="#93c5fd" stroke-width="1.6" marker-end="url(#jfArr)" />
+              <text x="522" y="90" text-anchor="middle" fill="#fcd34d" font-family="SFMono-Regular,Consolas,monospace" font-size="11">ensureMediaStream(A) 挂起</text>
+
+              <!-- Step 2: Concurrent User Action Banner -->
+              <rect x="40" y="124" width="450" height="36" rx="8" fill="#2c2416" stroke="#fbbf24" stroke-width="1.3" />
+              <text x="265" y="147" text-anchor="middle" fill="#fde68a" font-family="-apple-system,PingFang SC,sans-serif" font-size="12.5" font-weight="600">2. 并发中断：用户切到条目 B（或调用 state.stop() 清空队列）</text>
+
+              <!-- Step 3: Race A (JF-09) -->
+              <rect x="40" y="176" width="960" height="64" rx="10" fill="#2c1620" fill-opacity="0.72" stroke="#f87171" stroke-opacity="0.55" />
+              <line x1="655" y1="204" x2="397" y2="204" stroke="#f87171" stroke-width="1.8" marker-end="url(#jfErr)" />
+              <text x="526" y="196" text-anchor="middle" fill="#fecaca" font-family="SFMono-Regular,Consolas,monospace" font-size="11">3a. 旧条目 A 解析失败 (null)</text>
+              <line x1="393" y1="216" x2="137" y2="216" stroke="#f87171" stroke-width="1.8" marker-end="url(#jfErr)" />
+              <text x="265" y="208" text-anchor="middle" fill="#fca5a5" font-family="SFMono-Regular,Consolas,monospace" font-size="11">误调 queue.next()</text>
+              <text x="706" y="204" fill="#ffffff" font-family="-apple-system,PingFang SC,sans-serif" font-size="12.5" font-weight="600">JF-09 · 4 步反例（NoSkipValidItem）</text>
+              <text x="706" y="224" fill="#f3b8c4" font-family="-apple-system,PingFang SC,sans-serif" font-size="11.5">用户刚切到的有效条目 B 被直接跳过到 C</text>
+
+              <!-- Step 4: Race B (JF-10) -->
+              <rect x="40" y="254" width="960" height="64" rx="10" fill="#2c1620" fill-opacity="0.72" stroke="#f87171" stroke-opacity="0.55" />
+              <line x1="655" y1="282" x2="397" y2="282" stroke="#f87171" stroke-width="1.8" marker-end="url(#jfErr)" />
+              <text x="526" y="274" text-anchor="middle" fill="#fecaca" font-family="SFMono-Regular,Consolas,monospace" font-size="11">3b. 旧条目 A 晚到成功 / preload 返回</text>
+              <line x1="393" y1="296" x2="906" y2="296" stroke="#f87171" stroke-width="1.8" marker-end="url(#jfErr)" />
+              <text x="652" y="311" text-anchor="middle" fill="#fca5a5" font-family="SFMono-Regular,Consolas,monospace" font-size="11">误调 backend.playItem(A) / prepareItem() — JF-10（4/6 步反例）</text>
+
+              <!-- Fix Footer Band -->
+              <rect x="40" y="340" width="960" height="58" rx="10" fill="#102c2c" stroke="#34d399" stroke-width="1.5" />
+              <text x="62" y="365" fill="#6ee7b7" font-family="SFMono-Regular,Consolas,monospace" font-size="11.5" font-weight="700">✓ FIX (4859dc2)</text>
+              <text x="192" y="365" fill="#ffffff" font-family="-apple-system,PingFang SC,sans-serif" font-size="13" font-weight="600">onEach → collectLatest 自动取消旧解析 + 切歌/停播取消 preloadJob</text>
+              <text x="192" y="385" fill="#a7f3d0" font-family="SFMono-Regular,Consolas,monospace" font-size="11">ensureMediaStream() 透传 CancellationException + 恢复后校验 manager.queue.entry.value === entry</text>
+            </svg>
+
+            <!-- JELLYFIN QUEUE LIFECYCLE MAP SVG -->
+            <svg id="svg-jellyfin-queue" hidden viewBox="0 0 1040 400" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="QueueLifecycle.tla 8 个队列与洗牌缺陷反例映射图">
+              <!-- Column 1: OrderIndexProvider -->
+              <rect x="24" y="18" width="484" height="364" rx="12" fill="#132237" stroke="#39577f" />
+              <text x="46" y="48" fill="#93c5fd" font-family="SFMono-Regular,Consolas,monospace" font-size="11.5" font-weight="700">GROUP 1 · ORDERINDEXPROVIDER (PR #6073)</text>
+
+              <rect x="42" y="66" width="448" height="66" rx="9" fill="#182b44" stroke="#f87171" stroke-opacity="0.55" />
+              <text x="58" y="88" fill="#fca5a5" font-family="SFMono-Regular,Consolas,monospace" font-size="10.5" font-weight="700">JF-01 · TLC 3 STEPS · NoShuffleOutOfBounds</text>
+              <text x="58" y="112" fill="#ffffff" font-family="-apple-system,PingFang SC,sans-serif" font-size="13">ShuffleOrderIndexProvider 闭区间 (0..size) 抽出越界下标 size</text>
+
+              <rect x="42" y="144" width="448" height="66" rx="9" fill="#182b44" stroke="#fbbf24" stroke-opacity="0.5" />
+              <text x="58" y="166" fill="#fcd34d" font-family="SFMono-Regular,Consolas,monospace" font-size="10.5" font-weight="700">JF-02 · CONTRACT AUDIT · Cache Skip</text>
+              <text x="58" y="190" fill="#ffffff" font-family="-apple-system,PingFang SC,sans-serif" font-size="13">i &lt; nextIndices.lastIndex 跳过末项并静默丢弃已预取曲目</text>
+
+              <rect x="42" y="222" width="448" height="66" rx="9" fill="#182b44" stroke="#fbbf24" stroke-opacity="0.5" />
+              <text x="58" y="244" fill="#fcd34d" font-family="SFMono-Regular,Consolas,monospace" font-size="10.5" font-weight="700">JF-03 · INVARIANT AUDIT · Duplicate Peek</text>
+              <text x="58" y="268" fill="#ffffff" font-family="-apple-system,PingFang SC,sans-serif" font-size="13">未排除 currentIndex 且多条预取（15/100）产出重复下标</text>
+
+              <rect x="42" y="300" width="448" height="66" rx="9" fill="#182b44" stroke="#f87171" stroke-opacity="0.55" />
+              <text x="58" y="322" fill="#fca5a5" font-family="SFMono-Regular,Consolas,monospace" font-size="10.5" font-weight="700">JF-04 · TLC 2 STEPS · NoCrash</text>
+              <text x="58" y="346" fill="#ffffff" font-family="-apple-system,PingFang SC,sans-serif" font-size="13">RandomOrderIndexProvider 缺 size &lt;= 0 守卫直接抛 IAE 崩溃</text>
+
+              <!-- Column 2: QueueService -->
+              <rect x="532" y="18" width="484" height="364" rx="12" fill="#132237" stroke="#39577f" />
+              <text x="554" y="48" fill="#6ee7b7" font-family="SFMono-Regular,Consolas,monospace" font-size="11.5" font-weight="700">GROUP 2 · QUEUESERVICE LIFECYCLE (PR #6074)</text>
+
+              <rect x="550" y="66" width="448" height="66" rx="9" fill="#182b44" stroke="#f87171" stroke-opacity="0.55" />
+              <text x="566" y="88" fill="#fca5a5" font-family="SFMono-Regular,Consolas,monospace" font-size="10.5" font-weight="700">JF-05 · TLC 4 STEPS · EstimatedSizeAccurate</text>
+              <text x="566" y="112" fill="#ffffff" font-family="-apple-system,PingFang SC,sans-serif" font-size="13">clear() 漏重置 removedEntries，新队列长度被扣减提前停播</text>
+
+              <rect x="550" y="144" width="448" height="66" rx="9" fill="#182b44" stroke="#fbbf24" stroke-opacity="0.5" />
+              <text x="566" y="166" fill="#fcd34d" font-family="SFMono-Regular,Consolas,monospace" font-size="10.5" font-weight="700">JF-06 · ZERO CALLSITE · Stale Shuffle Cache</text>
+              <text x="566" y="190" fill="#ffffff" font-family="-apple-system,PingFang SC,sans-serif" font-size="13">clear() 漏调 orderIndexProvider.reset()，切小队列大下标越界</text>
+
+              <rect x="550" y="222" width="448" height="66" rx="9" fill="#182b44" stroke="#f87171" stroke-opacity="0.55" />
+              <text x="566" y="244" fill="#fca5a5" font-family="SFMono-Regular,Consolas,monospace" font-size="10.5" font-weight="700">JF-07 · TLC 2 STEPS · EntryIndexConsistent</text>
+              <text x="566" y="268" fill="#ffffff" font-family="-apple-system,PingFang SC,sans-serif" font-size="13">removeEntry() 删末项保留已删 _entry，且 _entryIndex 脱节</text>
+
+              <rect x="550" y="300" width="448" height="66" rx="9" fill="#182b44" stroke="#f87171" stroke-opacity="0.55" />
+              <text x="566" y="322" fill="#fca5a5" font-family="SFMono-Regular,Consolas,monospace" font-size="10.5" font-weight="700">JF-08 · TLC 4 STEPS · NoStaleStreamEnd</text>
+              <text x="566" y="346" fill="#ffffff" font-family="-apple-system,PingFang SC,sans-serif" font-size="13">未校验过期 MediaStreamEnded 事件，延迟旧事件连跳新曲</text>
+            </svg>
+          </div>
+
+          <div class="diagram-explain">
+            <span class="diagram-explain-tag" id="jf-explain-tag">MEDIASTREAMAND-BACKEND.TLA · 协程挂起竞态</span>
+            <p id="jf-explain-text">当条目 A 在 Dispatchers.IO 挂起解析流时，用户切到 B 或点击停止：旧协程恢复后既未取消也未核对当前条目，失败时调 queue.next() 跳走 B（4 步反例），成功时拉起已停止的播放器播放 A（4/6 步反例）。改为 collectLatest + 透传 CancellationException 根治。</p>
+          </div>
+        </div>
+
+        <!-- DIAGRAM 2C: NEXT PLAYER 3-LAYER ARCHITECTURAL MAP (Replaces purple Mermaid box!) -->
+        <div class="diagram-panel" data-repo-diagram="nextplayer" hidden>
+          <div class="diagram-header">
+            <div class="diagram-title-wrap">
+              <span>◆ NEXT PLAYER · 3-TIER MODULE TO DEFECT ARCHITECTURE MAP</span>
+            </div>
+            <span style="font-family: var(--mono); font-size: 11px; color: var(--faint);">点击右侧任意缺陷卡片，直接定位下方四阶段实录 ↓</span>
+          </div>
+
+          <div class="diagram-canvas blueprint-grid">
+            <svg viewBox="0 0 1040 486" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Next Player 三层模块与 6 个缺陷定位架构图">
+              <!-- Orthogonal precision connectors: Root -> Modules -->
+              <path d="M216 243 H248 V92 H276" stroke="#5377a6" stroke-width="1.6" />
+              <path d="M216 243 H276" stroke="#5377a6" stroke-width="1.6" />
+              <path d="M216 243 H248 V378 H276" stroke="#5377a6" stroke-width="1.6" />
+              <circle cx="248" cy="243" r="3.5" fill="#93c5fd" />
+
+              <!-- Orthogonal precision connectors: Modules -> Defects -->
+              <!-- feature:player -> NP-01, NP-03 -->
+              <path d="M506 92 H538 V54 H568" stroke="#60a5fa" stroke-width="1.5" />
+              <path d="M506 92 H538 V130 H568" stroke="#34d399" stroke-width="1.5" />
+              <circle cx="538" cy="92" r="3.5" fill="#93c5fd" />
+
+              <!-- core:data -> NP-02 -->
+              <path d="M506 232 H568" stroke="#60a5fa" stroke-width="1.5" />
+              <circle cx="538" cy="232" r="3.5" fill="#93c5fd" />
+
+              <!-- core:media -> NP-04, NP-05, NP-06 -->
+              <path d="M506 378 H538 V312 H568" stroke="#fbbf24" stroke-width="1.5" />
+              <path d="M506 378 H568" stroke="#f87171" stroke-width="1.5" />
+              <path d="M506 378 H538 V444 H568" stroke="#60a5fa" stroke-width="1.5" />
+              <circle cx="538" cy="378" r="3.5" fill="#fcd34d" />
+
+              <!-- Left Anchor: Repo Root -->
+              <rect x="20" y="186" width="196" height="114" rx="12" fill="#173055" stroke="#8cb6ed" stroke-width="1.6" />
+              <text x="38" y="214" fill="#93c5fd" font-family="SFMono-Regular,Consolas,monospace" font-size="10.5" font-weight="700">TARGET REPO</text>
+              <text x="38" y="241" fill="#ffffff" font-family="-apple-system,PingFang SC,sans-serif" font-size="16" font-weight="700">nextplayer</text>
+              <text x="38" y="264" fill="#b8c7dc" font-family="SFMono-Regular,Consolas,monospace" font-size="11">main @ 17354e9</text>
+              <rect x="38" y="274" width="114" height="18" rx="4" fill="#102c2c" stroke="#34d399" stroke-opacity="0.5" />
+              <text x="95" y="287" text-anchor="middle" fill="#6ee7b7" font-family="SFMono-Regular,Consolas,monospace" font-size="9.5">AGENTS.md READY</text>
+
+              <!-- Middle Column: 3 Gradle Modules -->
+              <rect x="276" y="48" width="230" height="88" rx="11" fill="#162842" stroke="#426490" stroke-width="1.4" />
+              <text x="294" y="75" fill="#93c5fd" font-family="SFMono-Regular,Consolas,monospace" font-size="11.5" font-weight="700">:feature:player</text>
+              <text x="294" y="100" fill="#ffffff" font-family="-apple-system,PingFang SC,sans-serif" font-size="14" font-weight="600">Compose 播放状态与广播</text>
+              <text x="294" y="121" fill="#6ee7b7" font-family="SFMono-Regular,Consolas,monospace" font-size="10.5">✓ 2 独立分支 · ktlintCheck PASS</text>
+
+              <rect x="276" y="188" width="230" height="88" rx="11" fill="#162842" stroke="#426490" stroke-width="1.4" />
+              <text x="294" y="215" fill="#93c5fd" font-family="SFMono-Regular,Consolas,monospace" font-size="11.5" font-weight="700">:core:data</text>
+              <text x="294" y="240" fill="#ffffff" font-family="-apple-system,PingFang SC,sans-serif" font-size="14" font-weight="600">M3U 歌单与 URI 解析</text>
+              <text x="294" y="261" fill="#6ee7b7" font-family="SFMono-Regular,Consolas,monospace" font-size="10.5">✓ 1 独立分支 · 23/23 tests PASS</text>
+
+              <rect x="276" y="330" width="230" height="96" rx="11" fill="#162842" stroke="#426490" stroke-width="1.4" />
+              <text x="294" y="358" fill="#fcd34d" font-family="SFMono-Regular,Consolas,monospace" font-size="11.5" font-weight="700">:core:media</text>
+              <text x="294" y="384" fill="#ffffff" font-family="-apple-system,PingFang SC,sans-serif" font-size="14" font-weight="600">网络媒体客户端协议栈</text>
+              <text x="294" y="406" fill="#6ee7b7" font-family="SFMono-Regular,Consolas,monospace" font-size="10.5">✓ SMB · FTP · WebDAV · 3 分支</text>
+
+              <!-- Right Column: 6 Clickable Defect Cards -->
+              <g class="svg-clickable" data-jump-case="case-np-01">
+                <rect x="568" y="22" width="452" height="62" rx="10" fill="#182d49" stroke="#60a5fa" stroke-width="1.3" />
+                <rect x="584" y="34" width="118" height="19" rx="4" fill="#163259" stroke="#60a5fa" stroke-opacity="0.55" />
+                <text x="643" y="47" text-anchor="middle" fill="#93c5fd" font-family="SFMono-Regular,Consolas,monospace" font-size="10" font-weight="700">NP-01 · ISSUE #2180</text>
+                <text x="714" y="47" fill="#8fa6c4" font-family="SFMono-Regular,Consolas,monospace" font-size="10.5">ControlsVisibilityState.kt</text>
+                <text x="584" y="71" fill="#ffffff" font-family="-apple-system,PingFang SC,sans-serif" font-size="13.5" font-weight="600">后台播放切回前台后，控制栏永不自动隐藏</text>
+              </g>
+
+              <g class="svg-clickable" data-jump-case="case-np-03">
+                <rect x="568" y="96" width="452" height="62" rx="10" fill="#182d49" stroke="#34d399" stroke-width="1.3" />
+                <rect x="584" y="108" width="118" height="19" rx="4" fill="#102f30" stroke="#34d399" stroke-opacity="0.55" />
+                <text x="643" y="121" text-anchor="middle" fill="#6ee7b7" font-family="SFMono-Regular,Consolas,monospace" font-size="10" font-weight="700">NP-03 · 白盒新发现</text>
+                <text x="714" y="121" fill="#8fa6c4" font-family="SFMono-Regular,Consolas,monospace" font-size="10.5">VolumeState.kt</text>
+                <text x="584" y="145" fill="#ffffff" font-family="-apple-system,PingFang SC,sans-serif" font-size="13.5" font-weight="600">音量键广播永久绑在已废弃的 player == null 实例</text>
+              </g>
+
+              <g class="svg-clickable" data-jump-case="case-np-02">
+                <rect x="568" y="200" width="452" height="64" rx="10" fill="#182d49" stroke="#60a5fa" stroke-width="1.3" />
+                <rect x="584" y="212" width="118" height="19" rx="4" fill="#163259" stroke="#60a5fa" stroke-opacity="0.55" />
+                <text x="643" y="225" text-anchor="middle" fill="#93c5fd" font-family="SFMono-Regular,Consolas,monospace" font-size="10" font-weight="700">NP-02 · ISSUE #2157</text>
+                <text x="714" y="225" fill="#8fa6c4" font-family="SFMono-Regular,Consolas,monospace" font-size="10.5">M3UParser.kt</text>
+                <text x="584" y="250" fill="#ffffff" font-family="-apple-system,PingFang SC,sans-serif" font-size="13.5" font-weight="600">M3U 含空格与方括号的绝对 URL 被静默丢弃</text>
+              </g>
+
+              <g class="svg-clickable" data-jump-case="case-np-04">
+                <rect x="568" y="282" width="452" height="58" rx="10" fill="#182d49" stroke="#fbbf24" stroke-width="1.3" />
+                <rect x="584" y="293" width="128" height="19" rx="4" fill="#2e2414" stroke="#fbbf24" stroke-opacity="0.55" />
+                <text x="648" y="306" text-anchor="middle" fill="#fcd34d" font-family="SFMono-Regular,Consolas,monospace" font-size="10" font-weight="700">NP-04 · 字节码审计</text>
+                <text x="724" y="306" fill="#8fa6c4" font-family="SFMono-Regular,Consolas,monospace" font-size="10.5">SmbClient.kt (smbj-0.14.0)</text>
+                <text x="584" y="329" fill="#ffffff" font-family="-apple-system,PingFang SC,sans-serif" font-size="13.2" font-weight="600">提前关闭共享缓存 DiskShare 中断正在播放的流</text>
+              </g>
+
+              <g class="svg-clickable" data-jump-case="case-np-05">
+                <rect x="568" y="348" width="452" height="58" rx="10" fill="#182d49" stroke="#f87171" stroke-width="1.3" />
+                <rect x="584" y="359" width="128" height="19" rx="4" fill="#321722" stroke="#f87171" stroke-opacity="0.55" />
+                <text x="648" y="372" text-anchor="middle" fill="#fca5a5" font-family="SFMono-Regular,Consolas,monospace" font-size="10" font-weight="700">NP-05 · 连接泄漏</text>
+                <text x="724" y="372" fill="#8fa6c4" font-family="SFMono-Regular,Consolas,monospace" font-size="10.5">FtpClient.kt</text>
+                <text x="584" y="395" fill="#ffffff" font-family="-apple-system,PingFang SC,sans-serif" font-size="13.2" font-weight="600">seek 关流 426 / 重连异常跳过 disconnect() 泄漏控制连接</text>
+              </g>
+
+              <g class="svg-clickable" data-jump-case="case-np-06">
+                <rect x="568" y="414" width="452" height="58" rx="10" fill="#182d49" stroke="#60a5fa" stroke-width="1.3" />
+                <rect x="584" y="425" width="128" height="19" rx="4" fill="#163259" stroke="#60a5fa" stroke-opacity="0.55" />
+                <text x="648" y="438" text-anchor="middle" fill="#93c5fd" font-family="SFMono-Regular,Consolas,monospace" font-size="10" font-weight="700">NP-06 · RFC 3986</text>
+                <text x="724" y="438" fill="#8fa6c4" font-family="SFMono-Regular,Consolas,monospace" font-size="10.5">WebDavClient.kt</text>
+                <text x="584" y="461" fill="#ffffff" font-family="-apple-system,PingFang SC,sans-serif" font-size="13.2" font-weight="600">路径特殊字符（# ? % [ ]）未百分号编码致 400 / 404</text>
+              </g>
+            </svg>
+          </div>
+
+          <div class="diagram-explain">
+            <span class="diagram-explain-tag">NEXT PLAYER · 6 BRANCHES READY</span>
+            <p>以上 6 项修复严格按单职责拆分为 6 个本地独立分支，全部通过模块 JVM / Robolectric / 本地 HttpServer 回归测试与 ktlintCheck；另有 1 条早期静态线索（DecoderRecoveryManager.kt:144-147）未跑实测，暂不计入修复。</p>
+          </div>
+        </div>
+
+        <!-- Dynamic 4-Stage Dossier Cards -->
+        <div class="dossier-list" id="repo-dossier-slot"></div>
+      </div>
+    </section>
+
+    <!-- SECTION 03: MASTER FILTERABLE LEDGER -->
+    <section class="section" id="ledger" aria-labelledby="ledger-title">
+      <div class="container">
+        <div class="section-heading">
+          <div>
+            <div class="eyebrow">03 / MASTER EVIDENCE LEDGER</div>
+            <h2 id="ledger-title">全量 19+2 缺陷与验证矩阵。</h2>
+          </div>
+          <p>
+            每一条实锤均绑定精确源码位置、复现手段与 Patch / PR 链接；<br />
+            按仓库或线索筛选核查。
+          </p>
+        </div>
+
+        <div class="filter-row">
+          <div class="filter-pills" role="group" aria-label="按仓库筛选台账">
+            <button type="button" class="filter-btn active" data-ledger-filter="all">全部 21 项</button>
+            <button type="button" class="filter-btn" data-ledger-filter="antennapod">AntennaPod (3)</button>
+            <button type="button" class="filter-btn" data-ledger-filter="jellyfin">Jellyfin TV (10)</button>
+            <button type="button" class="filter-btn" data-ledger-filter="nextplayer">Next Player (6)</button>
+            <button type="button" class="filter-btn" data-ledger-filter="lead">待验线索 (2)</button>
+          </div>
+          <span class="filter-count" id="ledger-count"></span>
+        </div>
+
+        <div class="matrix-card">
+          <div class="matrix-scroll">
+            <table class="matrix-table">
+              <thead>
+                <tr>
+                  <th>编号</th>
+                  <th>仓库</th>
+                  <th>缺陷与精确位置</th>
+                  <th>发现与复现手段</th>
+                  <th>当前状态 / 链接</th>
+                </tr>
+              </thead>
+              <tbody id="ledger-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="limits-grid" aria-label="验证边界与未运行检查声明">
+          <article>
+            <div class="limit-tag">BOUNDARY 01 · ANTENNAPOD</div>
+            <h4>已验 CI 12/12，未做真机手测</h4>
+            <p>本地跑通 <code>:playback:service</code> 全套单测、Checkstyle、SpotBugs 与 Lint；上游 CI 通过 3 组 Unit Test + 5 组 Android 模拟器测试；本地未做真机手工 UI 回归。</p>
+          </article>
+          <article>
+            <div class="limit-tag">BOUNDARY 02 · JELLYFIN TV</div>
+            <h4>本地 151 tasks 全绿，上游因政策停推</h4>
+            <p>本地通过全仓 <code>./gradlew test</code>（151 tasks）、Detekt 0 告警与 Lint；因触及 Jellyfin 禁用 AI 政策，上游外部 CI 未获批准且第 3 分支已停推；LEAD-01 未跑 ExoPlayer 实测。</p>
+          </article>
+          <article>
+            <div class="limit-tag">BOUNDARY 03 · NEXT PLAYER</div>
+            <h4>模块单测 + ktlint 全绿，待补全仓/模拟器</h4>
+            <p>6 个本地分支均完成对应模块 JVM / Robolectric / 本地 <code>HttpServer</code> 回归测试与 <code>ktlintCheck</code>；尚未跑全仓 <code>test</code>、<code>assembleDebug</code> 与 <code>AGENTS.md</code> 建议的模拟器验证。</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 04: ARTIFACTS ARCHIVE -->
+    <section class="section section-alt" id="artifacts" aria-labelledby="artifacts-title">
+      <div class="container">
+        <div class="section-heading">
+          <div>
+            <div class="eyebrow">04 / VERIFIABLE ARTIFACTS</div>
+            <h2 id="artifacts-title">所有证据，仓库内原文可查。</h2>
+          </div>
+          <p>
+            页面之外，全部 TLA+ 模型、TLC 输出报告、复现测试与 11 份 Unified Patch 均以明文归档，可直接 <code>git apply</code> 或用 TLC 复跑。
+          </p>
+        </div>
+
+        <div class="card-grid-3">
+          <article class="info-card">
+            <span class="info-card-index">AP</span>
+            <h3>artifacts/antennapod/</h3>
+            <p>含故障 / 修复双份 <code>.tla</code> + <code>.cfg</code>、TLC 报告、<code>Media3SleepTimerReplayTest.java</code>，以及 PR #9002 / #9003 两份完整 Patch。</p>
+            <div class="info-card-foot">
+              <a href="https://github.com/mobile-dev-harness/pstack_mobile_landing/tree/main/artifacts/antennapod" target="_blank" rel="noopener noreferrer">打开 AntennaPod 原始资产 ↗</a>
+            </div>
+          </article>
+
+          <article class="info-card">
+            <span class="info-card-index">JF</span>
+            <h3>artifacts/jellyfin-androidtv/</h3>
+            <p>含 <code>QueueLifecycle.tla</code>、<code>MediaStreamAndBackend.tla</code>、TLC 最短反例报告、两份 Kotest 复现测试与 3 份完整 Patch。</p>
+            <div class="info-card-foot">
+              <a href="https://github.com/mobile-dev-harness/pstack_mobile_landing/tree/main/artifacts/jellyfin-androidtv" target="_blank" rel="noopener noreferrer">打开 Jellyfin 原始资产 ↗</a>
+            </div>
+          </article>
+
+          <article class="info-card">
+            <span class="info-card-index">NP</span>
+            <h3>artifacts/nextplayer/</h3>
+            <p>含 6 个独立分支的完整 Unified Patch（覆盖生产修复与全部回归单测）及 Markdown 全链路复盘文档。</p>
+            <div class="info-card-foot">
+              <a href="https://github.com/mobile-dev-harness/pstack_mobile_landing/tree/main/artifacts/nextplayer/patches" target="_blank" rel="noopener noreferrer">打开 Next Player 全部补丁 ↗</a>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-top">
+        <a class="brand" href="#top">
+          <img src="./assets/mark.svg" alt="" width="26" height="26" />
+          <span>pstack mobile <span class="brand-suffix">/ landing</span></span>
+        </a>
+        <div class="footer-links">
+          <a href="https://github.com/mobile-dev-harness" target="_blank" rel="noopener noreferrer">mobile-dev-harness Org</a>
+          <a href="https://github.com/mobile-dev-harness/pstack_mobile_landing" target="_blank" rel="noopener noreferrer">Source Repository</a>
+          <a href="https://github.com/mobile-dev-harness/pstack_mobile_landing/tree/main/docs" target="_blank" rel="noopener noreferrer">Markdown Docs</a>
+          <a href="https://mobile-dev-harness.github.io/mobile-preview-plugin-site/" target="_blank" rel="noopener noreferrer">Mobile Preview Plugin</a>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>口径补充：此前研究 <code>backnotprop/pstack</code>（0.15.51）源码本身时另审出 3 处自身代码/脚本缺陷，未计入上述 3 仓 / 19 缺陷统计。</span>
+        <span>Zero-dependency static site · Built for mobile-dev-harness</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="./assets/data.js"></script>
+  <script src="./assets/site.js"></script>
+</body>
+</html>

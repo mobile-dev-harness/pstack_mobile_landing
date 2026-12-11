@@ -28,41 +28,25 @@
 
 ```text
 pstack_mobile_landing/
-├── docs/                                # VitePress 文档站源码（自动部署至 GitHub Pages）
-│   ├── index.md                         # 落地页总览与 KPI / 四阶段闭环
+├── site/                                # 零依赖交互式 GitHub Pages 站点（深蓝蓝图风格 + 手绘级交互 SVG）
+│   ├── index.html                       # 总览、四阶段闭环、三仓交互图谱与全量台账
+│   └── assets/                          # style.css / data.js / site.js / mark.svg
+├── docs/                                # 仓库内可直接阅读的完整 Markdown 深度复盘文档
 │   ├── methodology.md                   # pstack 发现 → 复现 → 修复 → 验证方法论与 AI Policy 教训
 │   ├── ledger.md                        # 全量 19+2 缺陷与 11 分支总台账
 │   └── cases/
-│       ├── antennapod.md                # AntennaPod 深度实录（含故障/修复双状态图）
-│       ├── jellyfin-androidtv.md        # Jellyfin Android TV 深度实录（含时序图与政策复盘）
+│       ├── antennapod.md                # AntennaPod 深度实录
+│       ├── jellyfin-androidtv.md        # Jellyfin Android TV 深度实录
 │       └── nextplayer.md                # Next Player 6 案深度实录
 └── artifacts/                           # 可直接审计/复跑的原始工程证据
-    ├── antennapod/
-    │   ├── AntennaPodSleepTimer.tla/.cfg
-    │   ├── AntennaPodSleepTimerFixed.tla/.cfg
-    │   ├── chart-buggy.mmd / chart-fixed.mmd
-    │   ├── report-buggy.md / report-fixed.md
-    │   ├── Media3SleepTimerReplayTest.java
-    │   └── patches/                     # 2 份完整 Unified Patch
-    ├── jellyfin-androidtv/
-    │   ├── QueueLifecycle.tla/.cfg
-    │   ├── MediaStreamAndBackend.tla/.cfg
-    │   ├── report-queue.md / report-backend.md
-    │   ├── PlaybackStateMachineReproTests.kt
-    │   ├── MediaStreamServiceReproTests.kt
-    │   └── patches/                     # 3 份完整 Unified Patch
-    └── nextplayer/
-        └── patches/                     # 6 份完整 Unified Patch
 ```
 
 ---
 
-## 本地预览与构建
+## 本地预览
 
 ```bash
-pnpm install
-pnpm run dev      # 本地开发预览
-pnpm run build    # 生成静态站点至 docs/.vitepress/dist
+python3 -m http.server 4173 --directory site
 ```
 
-推送至 `main` 分支后，[`.github/workflows/deploy-pages.yml`](./.github/workflows/deploy-pages.yml) 会自动构建 VitePress 并发布到 GitHub Pages。
+推送至 `main` 分支后，[`.github/workflows/deploy-pages.yml`](./.github/workflows/deploy-pages.yml) 会自动将 `site/` 发布到 GitHub Pages。
