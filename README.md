@@ -28,9 +28,9 @@
 
 ```text
 pstack_mobile_landing/
-├── site/                                # 零依赖交互式 GitHub Pages 站点（深蓝蓝图风格 + 手绘级交互 SVG）
-│   ├── index.html                       # 总览、四阶段闭环、三仓交互图谱与全量台账
-│   └── assets/                          # style.css / data.js / site.js / mark.svg
+├── site/                                # 零外链交互式 GitHub Pages 站点（深蓝蓝图页 + Excalidraw rough.js 手绘图）
+│   ├── index.html                       # 总览、四阶段闭环、三仓手绘图谱与全量台账
+│   └── assets/                          # style.css / rough.js / excalidraw-diagrams.js / data.js / site.js / mark.svg
 ├── docs/                                # 仓库内可直接阅读的完整 Markdown 深度复盘文档
 │   ├── methodology.md                   # pstack 发现 → 复现 → 修复 → 验证方法论与 AI Policy 教训
 │   ├── ledger.md                        # 全量 19+2 缺陷与 11 分支总台账
