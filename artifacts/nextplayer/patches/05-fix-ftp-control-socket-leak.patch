@@ -1,0 +1,319 @@
+diff --git a/core/media/src/main/java/dev/anilbeesetti/nextplayer/core/media/network/clients/FtpClient.kt b/core/media/src/main/java/dev/anilbeesetti/nextplayer/core/media/network/clients/FtpClient.kt
+index 7af7765..77af532 100644
+--- a/core/media/src/main/java/dev/anilbeesetti/nextplayer/core/media/network/clients/FtpClient.kt
++++ b/core/media/src/main/java/dev/anilbeesetti/nextplayer/core/media/network/clients/FtpClient.kt
+@@ -4,6 +4,7 @@ import dev.anilbeesetti.nextplayer.core.media.network.NetworkClient
+ import dev.anilbeesetti.nextplayer.core.model.NetworkConnection
+ import dev.anilbeesetti.nextplayer.core.model.NetworkFile
+ import java.io.InputStream
++import java.util.concurrent.atomic.AtomicBoolean
+ import kotlin.time.Duration.Companion.seconds
+ import kotlin.time.toJavaDuration
+ import kotlinx.coroutines.Dispatchers
+@@ -16,7 +17,15 @@ import org.apache.commons.net.ftp.FTPReply
+  * FTP client backed by Apache commons-net. Browse paths are absolute paths on the server.
+  * Streaming uses a dedicated control connection with `REST` (restart offset) for seeking.
+  */
+-class FtpClient(private val connection: NetworkConnection) : NetworkClient {
++class FtpClient internal constructor(
++    private val connection: NetworkConnection,
++    private val createClient: () -> FTPClient,
++) : NetworkClient {
++
++    constructor(connection: NetworkConnection) : this(
++        connection = connection,
++        createClient = ::defaultFtpClient,
++    )
+ 
+     private var ftpClient: FTPClient? = null
+ 
+@@ -25,12 +34,7 @@ class FtpClient(private val connection: NetworkConnection) : NetworkClient {
+         .trim('/')
+         .let { path -> if (path.isEmpty()) "/" else "/$path" }
+ 
+-    private fun newClient(): FTPClient = FTPClient().apply {
+-        controlEncoding = "UTF-8"
+-        connectTimeout = 15_000
+-        dataTimeout = 120.seconds.toJavaDuration()
+-        defaultTimeout = 120_000
+-    }
++    private fun newClient(): FTPClient = createClient()
+ 
+     private fun FTPClient.loginAndPrepare(): Boolean {
+         connect(
+@@ -65,6 +69,7 @@ class FtpClient(private val connection: NetworkConnection) : NetworkClient {
+ 
+     override suspend fun connect(): Result<Unit> = withContext(Dispatchers.IO) {
+         runCatching {
++            closeBrowsingClient()
+             val client = newClient()
+             try {
+                 check(client.loginAndPrepare()) { "FTP login failed" }
+@@ -77,15 +82,7 @@ class FtpClient(private val connection: NetworkConnection) : NetworkClient {
+     }
+ 
+     override suspend fun disconnect() = withContext(Dispatchers.IO) {
+-        ftpClient?.let { client ->
+-            runCatching {
+-                if (client.isConnected) {
+-                    client.logout()
+-                    client.disconnect()
+-                }
+-            }
+-        }
+-        ftpClient = null
++        closeBrowsingClient()
+     }
+ 
+     override fun isConnected(): Boolean = ftpClient?.isConnected == true
+@@ -140,14 +137,18 @@ class FtpClient(private val connection: NetworkConnection) : NetworkClient {
+         withContext(Dispatchers.IO) {
+             // A fresh control connection per stream avoids conflicting with browsing / other streams.
+             val streamClient = newClient()
+-            check(streamClient.loginAndPrepare()) { "FTP login failed" }
+-            if (offset > 0) streamClient.restartOffset = offset
+-            val raw = streamClient.retrieveFileStream(path)
+-                ?: run {
+-                    runCatching { streamClient.disconnect() }
+-                    error(message = "Failed to open FTP stream for $path")
+-                }
++            val raw = try {
++                check(streamClient.loginAndPrepare()) { "FTP login failed" }
++                if (offset > 0) streamClient.restartOffset = offset
++                streamClient.retrieveFileStream(path)
++                    ?: error(message = "Failed to open FTP stream for $path")
++            } catch (error: Throwable) {
++                runCatching { if (streamClient.isConnected) streamClient.disconnect() }
++                throw error
++            }
+             object : InputStream() {
++                private val closed = AtomicBoolean(false)
++
+                 override fun read(): Int = raw.read()
+                 override fun read(b: ByteArray, off: Int, len: Int): Int = raw.read(
+                     b,
+@@ -156,15 +157,45 @@ class FtpClient(private val connection: NetworkConnection) : NetworkClient {
+                 )
+                 override fun available(): Int = raw.available()
+                 override fun close() {
+-                    runCatching { raw.close() }
+-                    runCatching {
+-                        if (streamClient.isConnected) {
+-                            streamClient.completePendingCommand()
+-                            streamClient.logout()
+-                            streamClient.disconnect()
+-                        }
++                    if (!closed.compareAndSet(
++                            false,
++                            true,
++                        )
++                    ) {
++                        return
+                     }
++                    runCatching { raw.close() }
++                    closeClient(
++                        client = streamClient,
++                        completePending = true,
++                    )
+                 }
+             }
+         }
++
++    private fun closeBrowsingClient() {
++        ftpClient?.let { client -> closeClient(client = client) }
++        ftpClient = null
++    }
++
++    private fun closeClient(client: FTPClient, completePending: Boolean = false) {
++        if (completePending) {
++            runCatching {
++                if (client.isConnected) client.completePendingCommand()
++            }
++        }
++        runCatching {
++            if (client.isConnected) client.logout()
++        }
++        runCatching {
++            if (client.isConnected) client.disconnect()
++        }
++    }
++}
++
++private fun defaultFtpClient(): FTPClient = FTPClient().apply {
++    controlEncoding = "UTF-8"
++    connectTimeout = 15_000
++    dataTimeout = 120.seconds.toJavaDuration()
++    defaultTimeout = 120_000
+ }
+diff --git a/core/media/src/test/java/dev/anilbeesetti/nextplayer/core/media/network/clients/FtpClientTest.kt b/core/media/src/test/java/dev/anilbeesetti/nextplayer/core/media/network/clients/FtpClientTest.kt
+new file mode 100644
+index 0000000..65f4aa2
+--- /dev/null
++++ b/core/media/src/test/java/dev/anilbeesetti/nextplayer/core/media/network/clients/FtpClientTest.kt
+@@ -0,0 +1,166 @@
++package dev.anilbeesetti.nextplayer.core.media.network.clients
++
++import dev.anilbeesetti.nextplayer.core.model.NetworkConnection
++import dev.anilbeesetti.nextplayer.core.model.NetworkProtocol
++import java.io.ByteArrayInputStream
++import java.io.IOException
++import kotlinx.coroutines.runBlocking
++import org.apache.commons.net.ftp.FTPClient
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertFalse
++import org.junit.Assert.assertThrows
++import org.junit.Assert.assertTrue
++import org.junit.Test
++import org.mockito.Mockito.anyInt
++import org.mockito.Mockito.anyString
++import org.mockito.Mockito.doAnswer
++import org.mockito.Mockito.mock
++import org.mockito.Mockito.times
++import org.mockito.Mockito.verify
++import org.mockito.Mockito.`when`
++
++class FtpClientTest {
++
++    @Test
++    fun `stream close disconnects when completePendingCommand throws and is idempotent`() =
++        runBlocking {
++            val streamFtp = mockConnectedFtpClient()
++            val payload = byteArrayOf(
++                1,
++                2,
++                3,
++            )
++            `when`(streamFtp.retrieveFileStream("/Movies/clip.mp4"))
++                .thenReturn(ByteArrayInputStream(payload))
++            `when`(streamFtp.completePendingCommand())
++                .thenThrow(IOException("426 Transfer aborted"))
++
++            val client = ftpClient { streamFtp }
++            val stream = client.openStream(
++                path = "/Movies/clip.mp4",
++                offset = 10L,
++            )
++
++            assertEquals(
++                1,
++                stream.read(),
++            )
++            stream.close()
++            stream.close()
++
++            verify(
++                streamFtp,
++                times(1),
++            ).completePendingCommand()
++            verify(
++                streamFtp,
++                times(1),
++            ).disconnect()
++        }
++
++    @Test
++    fun `stream close disconnects control client when logout throws`() = runBlocking {
++        val streamFtp = mockConnectedFtpClient()
++        `when`(streamFtp.retrieveFileStream("/Movies/clip.mp4"))
++            .thenReturn(ByteArrayInputStream(byteArrayOf(9)))
++        `when`(streamFtp.completePendingCommand()).thenReturn(true)
++        `when`(streamFtp.logout()).thenThrow(IOException("Control socket closed"))
++
++        val client = ftpClient { streamFtp }
++        client.openStream(
++            path = "/Movies/clip.mp4",
++            offset = 0L,
++        ).close()
++
++        verify(
++            streamFtp,
++            times(1),
++        ).disconnect()
++    }
++
++    @Test
++    fun `openStream disconnects control client when retrieveFileStream throws`() {
++        val streamFtp = mockConnectedFtpClient()
++        `when`(streamFtp.retrieveFileStream("/Movies/missing.mp4"))
++            .thenThrow(IOException("Data channel failed"))
++
++        val client = ftpClient { streamFtp }
++        assertThrows(IOException::class.java) {
++            runBlocking {
++                client.openStream(
++                    path = "/Movies/missing.mp4",
++                    offset = 0L,
++                )
++            }
++        }
++
++        verify(
++            streamFtp,
++            times(1),
++        ).disconnect()
++    }
++
++    @Test
++    fun `disconnect and reconnect still disconnect control client when logout throws`() =
++        runBlocking {
++            val first = mockConnectedFtpClient()
++            val second = mockConnectedFtpClient()
++            `when`(first.logout()).thenThrow(IOException("Idle timeout"))
++            `when`(second.logout()).thenThrow(IOException("Idle timeout"))
++
++            var index = 0
++            val client = ftpClient { if (index++ == 0) first else second }
++
++            assertTrue(client.connect().isSuccess)
++            assertTrue(client.isConnected())
++
++            assertTrue(client.connect().isSuccess)
++            verify(
++                first,
++                times(1),
++            ).disconnect()
++
++            client.disconnect()
++            assertFalse(client.isConnected())
++            verify(
++                second,
++                times(1),
++            ).disconnect()
++        }
++
++    private fun ftpClient(createClient: () -> FTPClient) = FtpClient(
++        connection = NetworkConnection(
++            name = "Test FTP",
++            protocol = NetworkProtocol.FTP,
++            host = "127.0.0.1",
++            port = 21,
++            path = "/Movies",
++        ),
++        createClient = createClient,
++    )
++
++    private fun mockConnectedFtpClient(): FTPClient {
++        val ftp = mock(FTPClient::class.java)
++        var connected = false
++        doAnswer {
++            connected = true
++            null
++        }.`when`(ftp).connect(
++            anyString(),
++            anyInt(),
++        )
++        doAnswer {
++            connected = false
++            null
++        }.`when`(ftp).disconnect()
++        `when`(ftp.isConnected).thenAnswer { connected }
++        `when`(ftp.replyCode).thenReturn(220)
++        `when`(
++            ftp.login(
++                anyString(),
++                anyString(),
++            ),
++        ).thenReturn(true)
++        return ftp
++    }
++}

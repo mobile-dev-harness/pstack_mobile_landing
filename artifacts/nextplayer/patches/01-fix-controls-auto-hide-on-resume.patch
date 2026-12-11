@@ -1,0 +1,156 @@
+diff --git a/feature/player/src/main/java/dev/anilbeesetti/nextplayer/feature/player/state/ControlsVisibilityState.kt b/feature/player/src/main/java/dev/anilbeesetti/nextplayer/feature/player/state/ControlsVisibilityState.kt
+index ca201cb..117ad6a 100644
+--- a/feature/player/src/main/java/dev/anilbeesetti/nextplayer/feature/player/state/ControlsVisibilityState.kt
++++ b/feature/player/src/main/java/dev/anilbeesetti/nextplayer/feature/player/state/ControlsVisibilityState.kt
+@@ -22,14 +22,17 @@ import kotlinx.coroutines.launch
+ fun rememberControlsVisibilityState(player: Player, hideAfter: Duration): ControlsVisibilityState {
+     val activity = LocalActivity.current
+     val coroutineScope = rememberCoroutineScope()
+-    val controlsVisibilityState = remember {
++    val controlsVisibilityState = remember(
++        player,
++        hideAfter,
++    ) {
+         ControlsVisibilityState(
+             player = player,
+             hideAfter = hideAfter,
+             scope = coroutineScope,
+         )
+     }
+-    LaunchedEffect(key1 = player) { controlsVisibilityState.observe() }
++    LaunchedEffect(key1 = controlsVisibilityState) { controlsVisibilityState.observe() }
+     LaunchedEffect(
+         controlsVisibilityState.controlsVisible,
+         controlsVisibilityState.controlsLocked,
+@@ -89,12 +92,19 @@ class ControlsVisibilityState(
+     }
+ 
+     suspend fun observe() {
+-        player.listen { events ->
+-            if (events.contains(Player.EVENT_IS_PLAYING_CHANGED)) {
+-                if (player.isPlaying) {
+-                    autoHideControls()
++        try {
++            if (controlsVisible && player.isPlaying) {
++                autoHideControls()
++            }
++            player.listen { events ->
++                if (events.contains(Player.EVENT_IS_PLAYING_CHANGED)) {
++                    if (player.isPlaying && controlsVisible) {
++                        autoHideControls()
++                    }
+                 }
+             }
++        } finally {
++            autoHideControlsJob?.cancel()
+         }
+     }
+ 
+diff --git a/feature/player/src/test/java/dev/anilbeesetti/nextplayer/feature/player/state/ControlsVisibilityStateTest.kt b/feature/player/src/test/java/dev/anilbeesetti/nextplayer/feature/player/state/ControlsVisibilityStateTest.kt
+index 3a79a59..1006426 100644
+--- a/feature/player/src/test/java/dev/anilbeesetti/nextplayer/feature/player/state/ControlsVisibilityStateTest.kt
++++ b/feature/player/src/test/java/dev/anilbeesetti/nextplayer/feature/player/state/ControlsVisibilityStateTest.kt
+@@ -98,6 +98,86 @@ class ControlsVisibilityStateTest {
+         assertTrue(controls.controlsVisible)
+     }
+ 
++    @Test
++    fun observeAutoHidesControlsWhenPlayerIsAlreadyPlaying() = runTest {
++        val player = TestPlayer(playing = true)
++        val controls = ControlsVisibilityState(
++            player = player,
++            hideAfter = 4.seconds,
++            scope = backgroundScope,
++        )
++
++        backgroundScope.launch { controls.observe() }
++        runCurrent()
++        assertTrue(controls.controlsVisible)
++
++        advanceTimeBy(4.seconds.inWholeMilliseconds - 1)
++        runCurrent()
++        assertTrue(controls.controlsVisible)
++
++        advanceTimeBy(1)
++        runCurrent()
++        assertFalse(controls.controlsVisible)
++    }
++
++    @Test
++    fun observeKeepsControlsVisibleWhenPlayerIsAlreadyPlayingAndTimeoutIsZero() = runTest {
++        val player = TestPlayer(playing = true)
++        val controls = ControlsVisibilityState(
++            player = player,
++            hideAfter = Duration.ZERO,
++            scope = backgroundScope,
++        )
++
++        backgroundScope.launch { controls.observe() }
++        runCurrent()
++
++        advanceTimeBy(11.minutes.inWholeMilliseconds)
++        runCurrent()
++        assertTrue(controls.controlsVisible)
++    }
++
++    @Test
++    fun observeDoesNotHideControlsIfPausedBeforeTimeoutElapses() = runTest {
++        val player = TestPlayer(playing = true)
++        val controls = ControlsVisibilityState(
++            player = player,
++            hideAfter = 4.seconds,
++            scope = backgroundScope,
++        )
++
++        backgroundScope.launch { controls.observe() }
++        runCurrent()
++
++        advanceTimeBy(2.seconds.inWholeMilliseconds)
++        runCurrent()
++        player.pausePlayback()
++
++        advanceTimeBy(10.seconds.inWholeMilliseconds)
++        runCurrent()
++        assertTrue(controls.controlsVisible)
++    }
++
++    @Test
++    fun cancellingObserveCancelsPendingAutoHideTimer() = runTest {
++        val player = TestPlayer(playing = true)
++        val controls = ControlsVisibilityState(
++            player = player,
++            hideAfter = 4.seconds,
++            scope = backgroundScope,
++        )
++
++        val observeJob = backgroundScope.launch { controls.observe() }
++        runCurrent()
++        advanceTimeBy(2.seconds.inWholeMilliseconds)
++        runCurrent()
++
++        observeJob.cancel()
++        advanceTimeBy(10.seconds.inWholeMilliseconds)
++        runCurrent()
++        assertTrue(controls.controlsVisible)
++    }
++
+     private class TestPlayer(playing: Boolean = true) : SimpleBasePlayer(Looper.getMainLooper()) {
+         private var currentState = State.Builder()
+             .setPlaylist(
+@@ -126,5 +206,16 @@ class ControlsVisibilityStateTest {
+             invalidateState()
+             ShadowLooper.idleMainLooper()
+         }
++
++        fun pausePlayback() {
++            currentState = currentState.buildUpon()
++                .setPlayWhenReady(
++                    false,
++                    Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST,
++                )
++                .build()
++            invalidateState()
++            ShadowLooper.idleMainLooper()
++        }
+     }
+ }

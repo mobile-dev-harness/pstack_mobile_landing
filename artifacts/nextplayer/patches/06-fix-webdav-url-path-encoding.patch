@@ -1,0 +1,224 @@
+diff --git a/core/media/src/main/java/dev/anilbeesetti/nextplayer/core/media/network/clients/WebDavClient.kt b/core/media/src/main/java/dev/anilbeesetti/nextplayer/core/media/network/clients/WebDavClient.kt
+index 5d5105b..6f5d85b 100644
+--- a/core/media/src/main/java/dev/anilbeesetti/nextplayer/core/media/network/clients/WebDavClient.kt
++++ b/core/media/src/main/java/dev/anilbeesetti/nextplayer/core/media/network/clients/WebDavClient.kt
+@@ -9,6 +9,7 @@ import java.io.InputStream
+ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.withContext
+ import okhttp3.Credentials
++import okhttp3.HttpUrl
+ import okhttp3.OkHttpClient
+ import okhttp3.Request
+ 
+@@ -26,15 +27,21 @@ class WebDavClient(private val connection: NetworkConnection) : NetworkClient {
+     private val scheme get() = if (connection.useHttps) "https" else "http"
+ 
+     private fun buildUrl(path: String, isDirectory: Boolean = false): String {
+-        val base = connection.path.trim('/')
+-        val clean = path.trim('/')
+-        val authority = "$scheme://${connection.host}:${connection.effectivePort}"
+-        val url = when {
+-            clean.isEmpty() -> if (base.isEmpty()) "$authority/" else "$authority/$base"
+-            base.isEmpty() -> "$authority/$clean"
+-            else -> "$authority/$base/$clean"
++        val builder = HttpUrl.Builder()
++            .scheme(scheme)
++            .host(connection.host)
++            .port(connection.effectivePort)
++        val segments = listOf(
++            connection.path,
++            path,
++        ).flatMap { it.split('/') }.filter(predicate = String::isNotEmpty)
++        segments.forEach { segment ->
++            builder.addEncodedPathSegment(encodedPathSegment = segment.encodePathSegment())
+         }
+-        return if (isDirectory && !url.endsWith(suffix = "/")) "$url/" else url
++        if (isDirectory && segments.isNotEmpty()) {
++            builder.addEncodedPathSegment(encodedPathSegment = "")
++        }
++        return builder.build().toString()
+     }
+ 
+     override suspend fun connect(): Result<Unit> = withContext(Dispatchers.IO) {
+@@ -118,3 +125,24 @@ class WebDavClient(private val connection: NetworkConnection) : NetworkClient {
+             }
+         }
+ }
++
++private fun String.encodePathSegment(): String = buildString(capacity = length) {
++    for (byte in toByteArray(Charsets.UTF_8)) {
++        val value = byte.toInt() and 0xFF
++        val char = value.toChar()
++        if (value < 0x80 && char.isRfc3986PathChar()) {
++            append(char)
++        } else {
++            append('%')
++            append(HEX_DIGITS[value ushr 4])
++            append(HEX_DIGITS[value and 0x0F])
++        }
++    }
++}
++
++private fun Char.isRfc3986PathChar(): Boolean = this in 'A'..'Z' ||
++    this in 'a'..'z' ||
++    this in '0'..'9' ||
++    this in "-._~!$&'()*+,;=:@"
++
++private const val HEX_DIGITS = "0123456789ABCDEF"
+diff --git a/core/media/src/test/java/dev/anilbeesetti/nextplayer/core/media/network/clients/WebDavClientTest.kt b/core/media/src/test/java/dev/anilbeesetti/nextplayer/core/media/network/clients/WebDavClientTest.kt
+index f9e90af..2482e8b 100644
+--- a/core/media/src/test/java/dev/anilbeesetti/nextplayer/core/media/network/clients/WebDavClientTest.kt
++++ b/core/media/src/test/java/dev/anilbeesetti/nextplayer/core/media/network/clients/WebDavClientTest.kt
+@@ -152,6 +152,152 @@ class WebDavClientTest {
+         }
+     }
+ 
++    @Test
++    fun `listFiles fileSize and openStream percent-encode reserved characters in paths`() =
++        runBlocking {
++            val encodedDir = "/My%20Shows/Season%20%231%20%5B100%25%5D/"
++            val encodedFile = "${encodedDir}Episode%20%2301%3F.mp4"
++            val payload = "video payload".toByteArray()
++            val requests = CopyOnWriteArrayList<String>()
++            val server = HttpServer.create(
++                InetSocketAddress(
++                    "127.0.0.1",
++                    0,
++                ),
++                0,
++            )
++            server.createContext("/") { exchange ->
++                val rawTarget = buildString {
++                    append(exchange.requestURI.rawPath)
++                    exchange.requestURI.rawQuery?.let {
++                        append('?')
++                        append(it)
++                    }
++                }
++                requests.add("${exchange.requestMethod} $rawTarget")
++                exchange.requestBody.use { it.readBytes() }
++                when {
++                    exchange.requestMethod == "PROPFIND" && rawTarget == encodedDir -> {
++                        val xml = """
++                            <?xml version="1.0" encoding="utf-8"?>
++                            <d:multistatus xmlns:d="DAV:">
++                              <d:response>
++                                <d:href>$encodedDir</d:href>
++                                <d:propstat><d:prop>
++                                  <d:resourcetype><d:collection/></d:resourcetype>
++                                </d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>
++                              </d:response>
++                              <d:response>
++                                <d:href>$encodedFile</d:href>
++                                <d:propstat><d:prop>
++                                  <d:resourcetype/><d:getcontentlength>${payload.size}</d:getcontentlength>
++                                </d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>
++                              </d:response>
++                            </d:multistatus>
++                        """.trimIndent().toByteArray()
++                        exchange.responseHeaders.add(
++                            "Content-Type",
++                            "application/xml; charset=utf-8",
++                        )
++                        exchange.sendResponseHeaders(
++                            207,
++                            xml.size.toLong(),
++                        )
++                        exchange.responseBody.use { it.write(xml) }
++                    }
++
++                    exchange.requestMethod == "PROPFIND" && rawTarget == encodedFile -> {
++                        val xml = """
++                            <?xml version="1.0" encoding="utf-8"?>
++                            <d:multistatus xmlns:d="DAV:">
++                              <d:response>
++                                <d:href>$encodedFile</d:href>
++                                <d:propstat><d:prop>
++                                  <d:resourcetype/><d:getcontentlength>${payload.size}</d:getcontentlength>
++                                </d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>
++                              </d:response>
++                            </d:multistatus>
++                        """.trimIndent().toByteArray()
++                        exchange.responseHeaders.add(
++                            "Content-Type",
++                            "application/xml; charset=utf-8",
++                        )
++                        exchange.sendResponseHeaders(
++                            207,
++                            xml.size.toLong(),
++                        )
++                        exchange.responseBody.use { it.write(xml) }
++                    }
++
++                    exchange.requestMethod == "GET" && rawTarget == encodedFile -> {
++                        val offset = exchange.requestHeaders.getFirst("Range")
++                            ?.removePrefix("bytes=")?.substringBefore('-')?.toInt() ?: 0
++                        val slice = payload.copyOfRange(
++                            offset,
++                            payload.size,
++                        )
++                        exchange.sendResponseHeaders(
++                            206,
++                            slice.size.toLong(),
++                        )
++                        exchange.responseBody.use { it.write(slice) }
++                    }
++
++                    else -> exchange.sendResponseHeaders(
++                        404,
++                        -1,
++                    )
++                }
++                exchange.close()
++            }
++            server.start()
++            try {
++                val client = WebDavClient(
++                    connection = NetworkConnection(
++                        name = "Test WebDAV",
++                        protocol = NetworkProtocol.WEBDAV,
++                        host = "127.0.0.1",
++                        port = server.address.port,
++                        path = "/My Shows",
++                    ),
++                )
++                client.connect().getOrThrow()
++
++                val file = client.listFiles(path = "Season #1 [100%]").getOrThrow().single()
++                assertEquals(
++                    "Episode #01?.mp4",
++                    file.name,
++                )
++                assertEquals(
++                    "Season #1 [100%]/Episode #01?.mp4",
++                    file.path,
++                )
++                assertEquals(
++                    payload.size.toLong(),
++                    client.fileSize(path = file.path),
++                )
++                val body = client.openStream(
++                    path = file.path,
++                    offset = 6L,
++                ).use { it.readBytes().decodeToString() }
++                assertEquals(
++                    "payload",
++                    body,
++                )
++                assertEquals(
++                    listOf(
++                        "PROPFIND $encodedDir",
++                        "PROPFIND $encodedFile",
++                        "GET $encodedFile",
++                    ),
++                    requests,
++                )
++                client.disconnect()
++            } finally {
++                server.stop(0)
++            }
++        }
++
+     private class DavServer(
+         private val status: Int = 207,
+         private val includeFile: Boolean = true,

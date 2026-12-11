@@ -1,0 +1,282 @@
+diff --git a/core/media/src/main/java/dev/anilbeesetti/nextplayer/core/media/network/clients/SmbClient.kt b/core/media/src/main/java/dev/anilbeesetti/nextplayer/core/media/network/clients/SmbClient.kt
+index 5cd7c57..058f840 100644
+--- a/core/media/src/main/java/dev/anilbeesetti/nextplayer/core/media/network/clients/SmbClient.kt
++++ b/core/media/src/main/java/dev/anilbeesetti/nextplayer/core/media/network/clients/SmbClient.kt
+@@ -21,6 +21,7 @@ import dev.anilbeesetti.nextplayer.core.model.NetworkFile
+ import java.io.InputStream
+ import java.util.EnumSet
+ import java.util.concurrent.TimeUnit
++import java.util.concurrent.atomic.AtomicBoolean
+ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.withContext
+ 
+@@ -82,6 +83,7 @@ class SmbClient internal constructor(
+                 .withWriteBufferSize(8 * 1024 * 1024)
+                 .build()
+ 
++            closeResources()
+             val smbClient = createClient(config)
+             client = smbClient
+             try {
+@@ -105,7 +107,7 @@ class SmbClient internal constructor(
+                     // Test enumeration as well as authentication before saving a server root.
+                     listShares(sess)
+                 } else {
+-                    (sess.connectShare(shareName) as? DiskShare)?.use { it.list("") }
++                    (sess.connectShare(shareName) as? DiskShare)?.list("")
+                         ?: error(message = "Share '$shareName' is not a disk share")
+                 }
+             } catch (error: Throwable) {
+@@ -136,24 +138,25 @@ class SmbClient internal constructor(
+                 val relative = path.trim('/')
+                 if (isServerRoot && relative.isEmpty()) return@runCatching listShares(sess)
+                 val (selectedShare, sharePath) = shareAndPath(path = path)
+-                (sess.connectShare(selectedShare) as DiskShare).use { share ->
+-                    share.list(smbPath(relative = sharePath)).mapNotNull { info ->
+-                        val name = info.fileName
+-                        if (name == "." || name == ".." ||
+-                            name.endsWith(suffix = "$")
+-                        ) {
+-                            return@mapNotNull null
+-                        }
+-                        // FILE_ATTRIBUTE_DIRECTORY
+-                        val isDirectory = info.fileAttributes and 0x10L != 0L
+-                        NetworkFile(
+-                            name = name,
+-                            path = if (relative.isEmpty()) name else "$relative/$name",
+-                            isDirectory = isDirectory,
+-                            size = if (isDirectory) 0 else info.endOfFile,
+-                            modified = info.lastWriteTime?.toEpochMillis(),
+-                        )
++                // Session caches DiskShares by name; closing a share here would disconnect
++                // active streams on the same share. Session.close() disconnects all shares.
++                val share = sess.connectShare(selectedShare) as DiskShare
++                share.list(smbPath(relative = sharePath)).mapNotNull { info ->
++                    val name = info.fileName
++                    if (name == "." || name == ".." ||
++                        name.endsWith(suffix = "$")
++                    ) {
++                        return@mapNotNull null
+                     }
++                    // FILE_ATTRIBUTE_DIRECTORY
++                    val isDirectory = info.fileAttributes and 0x10L != 0L
++                    NetworkFile(
++                        name = name,
++                        path = if (relative.isEmpty()) name else "$relative/$name",
++                        isDirectory = isDirectory,
++                        size = if (isDirectory) 0 else info.endOfFile,
++                        modified = info.lastWriteTime?.toEpochMillis(),
++                    )
+                 }
+             }
+         }
+@@ -162,13 +165,12 @@ class SmbClient internal constructor(
+         runCatching {
+             val sess = session ?: error(message = "Not connected")
+             val (selectedShare, sharePath) = shareAndPath(path = path)
+-            (sess.connectShare(selectedShare) as DiskShare).use { share ->
+-                openReadFile(
+-                    share = share,
+-                    path = sharePath,
+-                ).use {
+-                    it.fileInformation.standardInformation.endOfFile
+-                }
++            val share = sess.connectShare(selectedShare) as DiskShare
++            openReadFile(
++                share = share,
++                path = sharePath,
++            ).use {
++                it.fileInformation.standardInformation.endOfFile
+             }
+         }.getOrDefault(defaultValue = -1L)
+     }
+@@ -179,18 +181,14 @@ class SmbClient internal constructor(
+             val sess = session ?: error(message = "Not connected")
+             val (selectedShare, sharePath) = shareAndPath(path = path)
+             val share = sess.connectShare(selectedShare) as DiskShare
+-            val file = try {
+-                openReadFile(
+-                    share = share,
+-                    path = sharePath,
+-                )
+-            } catch (error: Throwable) {
+-                runCatching { share.close() }
+-                throw error
+-            }
++            val file = openReadFile(
++                share = share,
++                path = sharePath,
++            )
+ 
+             val rawStream = object : InputStream() {
+                 private var position = offset
++                private val closed = AtomicBoolean(false)
+ 
+                 override fun read(): Int {
+                     val one = ByteArray(size = 1)
+@@ -218,8 +216,14 @@ class SmbClient internal constructor(
+                 }
+ 
+                 override fun close() {
++                    if (!closed.compareAndSet(
++                            false,
++                            true,
++                        )
++                    ) {
++                        return
++                    }
+                     runCatching { file.close() }
+-                    runCatching { share.close() }
+                 }
+             }
+ 
+diff --git a/core/media/src/test/java/dev/anilbeesetti/nextplayer/core/media/network/clients/SmbClientTest.kt b/core/media/src/test/java/dev/anilbeesetti/nextplayer/core/media/network/clients/SmbClientTest.kt
+index 99447f8..cf9e369 100644
+--- a/core/media/src/test/java/dev/anilbeesetti/nextplayer/core/media/network/clients/SmbClientTest.kt
++++ b/core/media/src/test/java/dev/anilbeesetti/nextplayer/core/media/network/clients/SmbClientTest.kt
+@@ -18,7 +18,9 @@ import org.junit.Test
+ import org.mockito.Mockito.RETURNS_DEEP_STUBS
+ import org.mockito.Mockito.any
+ import org.mockito.Mockito.anyInt
++import org.mockito.Mockito.anyLong
+ import org.mockito.Mockito.anyString
++import org.mockito.Mockito.doAnswer
+ import org.mockito.Mockito.eq
+ import org.mockito.Mockito.mock
+ import org.mockito.Mockito.never
+@@ -257,6 +259,135 @@ class SmbClientTest {
+         }
+     }
+ 
++    @Test
++    fun `fileSize listFiles and closing another stream keep shared DiskShare connected`() =
++        runBlocking {
++            val server = TestServer()
++            var shareDisconnected = false
++            doAnswer {
++                shareDisconnected = true
++                null
++            }.`when`(server.share).close()
++
++            val file1 = mock(
++                com.hierynomus.smbj.share.File::class.java,
++                RETURNS_DEEP_STUBS,
++            )
++            val file2 = mock(
++                com.hierynomus.smbj.share.File::class.java,
++                RETURNS_DEEP_STUBS,
++            )
++            val sizeFile = mock(
++                com.hierynomus.smbj.share.File::class.java,
++                RETURNS_DEEP_STUBS,
++            )
++            `when`(sizeFile.fileInformation.standardInformation.endOfFile).thenReturn(512L)
++            `when`(
++                server.share.openFile(
++                    anyString(),
++                    any(),
++                    any(),
++                    any(),
++                    any(),
++                    any(),
++                ),
++            ).thenReturn(
++                file1,
++                sizeFile,
++                file2,
++            )
++            `when`(
++                file1.read(
++                    any(ByteArray::class.java),
++                    anyLong(),
++                    anyInt(),
++                    anyInt(),
++                ),
++            ).thenAnswer { call ->
++                if (shareDisconnected) throw IOException("DiskShare disconnected")
++                val buffer = call.getArgument<ByteArray>(0)
++                val offset = call.getArgument<Long>(1)
++                if (offset == 0L) {
++                    buffer[0] = 42
++                    1
++                } else {
++                    -1
++                }
++            }
++
++            val client = server.client(path = "/Media")
++            assertTrue(client.connect().isSuccess)
++
++            val stream1 = client.openStream(
++                path = "clip.mp4",
++                offset = 0L,
++            )
++            assertEquals(
++                512L,
++                client.fileSize(path = "clip.mp4"),
++            )
++            assertTrue(client.listFiles(path = "").isSuccess)
++            client.openStream(
++                path = "clip.mp4",
++                offset = 0L,
++            ).close()
++
++            assertFalse(shareDisconnected)
++            assertEquals(
++                42,
++                stream1.read(),
++            )
++            stream1.close()
++            stream1.close()
++
++            verify(
++                server.share,
++                never(),
++            ).close()
++            verify(
++                file1,
++                times(1),
++            ).close()
++            verify(
++                sizeFile,
++                times(1),
++            ).close()
++            verify(
++                file2,
++                times(1),
++            ).close()
++            client.disconnect()
++        }
++
++    @Test
++    fun `reconnecting closes previous SMB session resources`() = runBlocking {
++        val first = TestServer()
++        val second = TestServer()
++        var creates = 0
++        val client = SmbClient(
++            connection = NetworkConnection(
++                name = "Test",
++                protocol = NetworkProtocol.SMB,
++                host = "server",
++                path = "/",
++            ),
++            createClient = { if (creates++ == 0) first.smbClient else second.smbClient },
++            listShares = { emptyList() },
++        )
++
++        assertTrue(client.connect().isSuccess)
++        assertTrue(client.connect().isSuccess)
++
++        verify(first.session).close()
++        verify(first.connection).close()
++        verify(first.smbClient).close()
++
++        client.disconnect()
++        verify(second.session).close()
++        verify(second.connection).close()
++        verify(second.smbClient).close()
++    }
++
+     private class TestServer {
+         val smbClient: SMBClient = mock(SMBClient::class.java)
+         val connection: Connection = mock(Connection::class.java)

@@ -1,0 +1,67 @@
+---
+title: "AntennaPod SleepTimer x Media3PlaybackService"
+---
+stateDiagram-v2
+  state "Legend" as legend {
+    lg0: Idle
+    lg1: Running
+    lg2: Bug
+    lg3: Breaks AutoEnableNotBlocked or NoZombieTimer or ShakeOnlyNearExpiry or StickyMatchesService
+    lg4: Path to the AutoEnableNotBlocked or NoZombieTimer or ShakeOnlyNearExpiry or StickyMatchesService bug
+  }
+  class lg0 blue
+  class lg1 teal
+  class lg2 orange
+  class lg3 breaks
+  class lg4 bugPath
+  s0: Idle (no timer)
+  s1: ClockTimer active (>10s)
+  s2: EpisodeTimer active (>10s)
+  s3: DANGLING: dead ref blocks Auto-Enable
+  s4: ClockTimer expiring (<10s, Shake on)
+  s5: EpisodeTimer expiring (<10s, Shake on)
+  s6: ZOMBIE: service=null, EventBus+Shake leaked
+  s7: ClockTimer >10s (LEAKED ShakeListener)
+  s8: EpisodeTimer >10s (LEAKED ShakeListener)
+  [*] --> s0
+  s0 --> s1: start clock timer
+  s0 --> s2: start 1-ep timer
+  s1 --> s0: user disables timer
+  s1 --> s4: enter last 10s
+  s2 --> s0: user disables timer
+  s2 --> s3: episode finishes naturally
+  s2 --> s5: enter last 10s
+  s2 --> s6: skip-ending / seek to end
+  s3 --> s0: user disables timer
+  s3 --> s1: start clock timer
+  s3 --> s2: start 1-ep timer
+  s4 --> s0: clock timer expires or user disables timer
+  s4 --> s7: shake reset / extend timer
+  s5 --> s0: user disables timer
+  s5 --> s3: episode finishes naturally
+  s5 --> s6: skip-ending / seek to end
+  s5 --> s8: shake reset / extend timer
+  s7 --> s0: user disables timer
+  s7 --> s4: enter last 10s
+  s8 --> s0: user disables timer
+  s8 --> s3: episode finishes naturally
+  s8 --> s5: enter last 10s
+  s8 --> s6: skip-ending / seek to end
+  classDef breaks fill:#ffecee,stroke:#e72e3b,stroke-width:2.5px,color:#cd2834
+  class s0 blue
+  class s0 bugPath
+  class s1 teal
+  class s2 teal
+  class s2 bugPath
+  class s3 orange
+  class s3 breaks
+  class s3 bugPath
+  class s4 teal
+  class s5 teal
+  class s6 orange
+  class s6 breaks
+  class s6 bugPath
+  class s7 orange
+  class s7 breaks
+  class s8 orange
+  class s8 breaks

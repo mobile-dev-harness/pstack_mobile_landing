@@ -1,0 +1,225 @@
+diff --git a/feature/player/src/main/java/dev/anilbeesetti/nextplayer/feature/player/state/VolumeState.kt b/feature/player/src/main/java/dev/anilbeesetti/nextplayer/feature/player/state/VolumeState.kt
+index 8fe1e6a..42878ec 100644
+--- a/feature/player/src/main/java/dev/anilbeesetti/nextplayer/feature/player/state/VolumeState.kt
++++ b/feature/player/src/main/java/dev/anilbeesetti/nextplayer/feature/player/state/VolumeState.kt
+@@ -37,7 +37,11 @@ import kotlinx.coroutines.launch
+ fun rememberVolumeState(player: Player?, showVolumePanelIfHeadsetIsOn: Boolean): VolumeState {
+     val context = LocalContext.current
+     val scope = rememberCoroutineScope()
+-    val volumeState = remember(player) {
++    val volumeState = remember(
++        player,
++        context,
++        showVolumePanelIfHeadsetIsOn,
++    ) {
+         VolumeState(
+             player = player,
+             context = context,
+@@ -45,8 +49,11 @@ fun rememberVolumeState(player: Player?, showVolumePanelIfHeadsetIsOn: Boolean):
+             scope = scope,
+         )
+     }
+-    LaunchedEffect(key1 = player) { volumeState.initialize() }
+-    DisposableEffect(key1 = context) { volumeState.handleLifecycle(disposableEffectScope = this) }
++    LaunchedEffect(key1 = volumeState) { volumeState.initialize() }
++    DisposableEffect(
++        context,
++        volumeState,
++    ) { volumeState.handleLifecycle(disposableEffectScope = this) }
+     return volumeState
+ }
+ 
+diff --git a/feature/player/src/test/java/dev/anilbeesetti/nextplayer/feature/player/state/VolumeStateTest.kt b/feature/player/src/test/java/dev/anilbeesetti/nextplayer/feature/player/state/VolumeStateTest.kt
+new file mode 100644
+index 0000000..43b93d9
+--- /dev/null
++++ b/feature/player/src/test/java/dev/anilbeesetti/nextplayer/feature/player/state/VolumeStateTest.kt
+@@ -0,0 +1,188 @@
++package dev.anilbeesetti.nextplayer.feature.player.state
++
++import android.content.Intent
++import android.media.AudioManager
++import android.os.Looper
++import androidx.activity.ComponentActivity
++import androidx.compose.runtime.SideEffect
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
++import androidx.core.content.ContextCompat.getSystemService
++import androidx.media3.common.Player
++import androidx.media3.common.SimpleBasePlayer
++import androidx.media3.common.util.UnstableApi
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertNotSame
++import org.junit.Rule
++import org.junit.Test
++import org.junit.runner.RunWith
++import org.robolectric.RobolectricTestRunner
++import org.robolectric.Shadows.shadowOf
++import org.robolectric.annotation.Config
++import org.robolectric.shadows.ShadowLooper
++
++@UnstableApi
++@RunWith(RobolectricTestRunner::class)
++@Config(sdk = [35])
++class VolumeStateTest {
++    @get:Rule
++    val composeRule = createAndroidComposeRule<ComponentActivity>()
++
++    @Test
++    fun volumeBroadcastUpdatesActiveStateAfterPlayerConnects() {
++        val audioManager = checkNotNull(
++            getSystemService(
++                composeRule.activity,
++                AudioManager::class.java,
++            ),
++        )
++        val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
++        val initialVolume = (maxVolume / 3).coerceAtLeast(1)
++        val updatedVolume = ((maxVolume * 2) / 3).coerceAtLeast(initialVolume + 1)
++        audioManager.setStreamVolume(
++            AudioManager.STREAM_MUSIC,
++            initialVolume,
++            0,
++        )
++
++        var player by mutableStateOf<Player?>(null)
++        var activeVolumeState: VolumeState? = null
++        val connectedPlayer = TestPlayer()
++
++        try {
++            composeRule.setContent {
++                val state = rememberVolumeState(
++                    player = player,
++                    showVolumePanelIfHeadsetIsOn = true,
++                )
++                SideEffect { activeVolumeState = state }
++            }
++
++            composeRule.waitForIdle()
++            val initialVolumeState = checkNotNull(activeVolumeState)
++            assertEquals(
++                initialVolume,
++                initialVolumeState.currentVolume,
++            )
++
++            composeRule.runOnUiThread { player = connectedPlayer }
++            composeRule.waitForIdle()
++            val connectedVolumeState = checkNotNull(activeVolumeState)
++            assertNotSame(
++                initialVolumeState,
++                connectedVolumeState,
++            )
++            assertEquals(
++                1,
++                volumeReceiverCount(),
++            )
++
++            audioManager.setStreamVolume(
++                AudioManager.STREAM_MUSIC,
++                updatedVolume,
++                0,
++            )
++            composeRule.activity.sendBroadcast(Intent("android.media.VOLUME_CHANGED_ACTION"))
++            ShadowLooper.idleMainLooper()
++            composeRule.waitForIdle()
++
++            assertEquals(
++                updatedVolume,
++                connectedVolumeState.currentVolume,
++            )
++            assertEquals(
++                (updatedVolume.toFloat() / maxVolume * 100).toInt(),
++                connectedVolumeState.volumePercentage,
++            )
++        } finally {
++            connectedPlayer.release()
++        }
++    }
++
++    @Test
++    fun preferenceUpdateRebindsVolumeReceiverWithoutLeaking() {
++        val audioManager = checkNotNull(
++            getSystemService(
++                composeRule.activity,
++                AudioManager::class.java,
++            ),
++        )
++        val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
++        val initialVolume = (maxVolume / 4).coerceAtLeast(1)
++        val updatedVolume = ((maxVolume * 3) / 4).coerceAtLeast(initialVolume + 1)
++        audioManager.setStreamVolume(
++            AudioManager.STREAM_MUSIC,
++            initialVolume,
++            0,
++        )
++
++        var showVolumePanel by mutableStateOf(true)
++        var visible by mutableStateOf(true)
++        var activeVolumeState: VolumeState? = null
++        val player = TestPlayer()
++
++        try {
++            composeRule.setContent {
++                if (visible) {
++                    val state = rememberVolumeState(
++                        player = player,
++                        showVolumePanelIfHeadsetIsOn = showVolumePanel,
++                    )
++                    SideEffect { activeVolumeState = state }
++                }
++            }
++
++            composeRule.waitForIdle()
++            val firstState = checkNotNull(activeVolumeState)
++
++            composeRule.runOnUiThread { showVolumePanel = false }
++            composeRule.waitForIdle()
++            val updatedState = checkNotNull(activeVolumeState)
++            assertNotSame(
++                firstState,
++                updatedState,
++            )
++            assertEquals(
++                1,
++                volumeReceiverCount(),
++            )
++
++            audioManager.setStreamVolume(
++                AudioManager.STREAM_MUSIC,
++                updatedVolume,
++                0,
++            )
++            composeRule.activity.sendBroadcast(Intent("android.media.VOLUME_CHANGED_ACTION"))
++            ShadowLooper.idleMainLooper()
++            composeRule.waitForIdle()
++
++            assertEquals(
++                updatedVolume,
++                updatedState.currentVolume,
++            )
++
++            composeRule.runOnUiThread { visible = false }
++            composeRule.waitForIdle()
++            assertEquals(
++                0,
++                volumeReceiverCount(),
++            )
++        } finally {
++            player.release()
++        }
++    }
++
++    private fun volumeReceiverCount(): Int = shadowOf(composeRule.activity.application)
++        .registeredReceivers
++        .count { it.intentFilter.hasAction("android.media.VOLUME_CHANGED_ACTION") }
++
++    private class TestPlayer : SimpleBasePlayer(Looper.getMainLooper()) {
++        private val currentState = State.Builder()
++            .setPlaybackState(Player.STATE_IDLE)
++            .build()
++
++        override fun getState(): State = currentState
++    }
++}

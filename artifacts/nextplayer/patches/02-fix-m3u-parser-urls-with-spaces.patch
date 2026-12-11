@@ -1,0 +1,205 @@
+diff --git a/core/data/src/main/java/dev/anilbeesetti/nextplayer/core/data/playlist/M3UParser.kt b/core/data/src/main/java/dev/anilbeesetti/nextplayer/core/data/playlist/M3UParser.kt
+index 9a00957..7622dfd 100644
+--- a/core/data/src/main/java/dev/anilbeesetti/nextplayer/core/data/playlist/M3UParser.kt
++++ b/core/data/src/main/java/dev/anilbeesetti/nextplayer/core/data/playlist/M3UParser.kt
+@@ -42,7 +42,8 @@ class M3UParser(
+ ) {
+     suspend fun parseUrl(url: String): Result<M3UPlaylist> = withContext(context = ioDispatcher) {
+         resultCatching {
+-            val sourceUri = URI(url).takeIf { it.isValidNetworkUri(schemes = HTTP_SCHEMES) }
++            val sourceUri = url.toUriOrNull()
++                ?.takeIf { it.isValidNetworkUri(schemes = HTTP_SCHEMES) }
+                 ?: throw IllegalArgumentException("M3U URL must use HTTP or HTTPS")
+             val connection = URL(sourceUri.toString()).openConnection() as HttpURLConnection
+             try {
+@@ -307,16 +308,53 @@ private fun URI.validated(acceptedSchemes: Set<String>): String? {
+ 
+ private fun String.toUriOrNull(): URI? = runCatching { URI(this) }
+     .recoverCatching {
+-        require(value = ':' !in this && '\\' !in this)
+-        URI(
+-            null,
+-            null,
+-            this,
+-            null,
+-        )
++        encodeAbsoluteHierarchicalUri()?.let(::URI) ?: run {
++            require(value = ':' !in this && '\\' !in this)
++            URI(
++                null,
++                null,
++                this,
++                null,
++            )
++        }
+     }
+     .getOrNull()
+ 
++private fun String.encodeAbsoluteHierarchicalUri(): String? {
++    if ('\\' in this) return null
++    val match = absoluteHierarchicalUriPrefix.matchAt(
++        input = this,
++        index = 0,
++    ) ?: return null
++    val prefix = match.value
++    val suffix = substring(startIndex = prefix.length)
++    if (suffix.isEmpty() || suffix[0] !in "/?#") return null
++    return buildString(capacity = length + 16) {
++        append(prefix)
++        for (index in suffix.indices) {
++            val char = suffix[index]
++            val encodePercent = char == '%' && (
++                index + 2 >= suffix.length ||
++                    !suffix[index + 1].isHexDigit() ||
++                    !suffix[index + 2].isHexDigit()
++                )
++            if (encodePercent || char in UNENCODED_URI_CHARS) {
++                append('%')
++                append(
++                    char.code.toString(radix = 16).uppercase(Locale.ROOT).padStart(
++                        length = 2,
++                        padChar = '0',
++                    ),
++                )
++            } else {
++                append(char)
++            }
++        }
++    }
++}
++
++private fun Char.isHexDigit(): Boolean = this in '0'..'9' || this in 'a'..'f' || this in 'A'..'F'
++
+ private fun URI.isValidNetworkUri(schemes: Set<String>): Boolean =
+     scheme?.lowercase(Locale.ROOT) in schemes && !isOpaque && !host.isNullOrBlank()
+ 
+@@ -427,3 +465,19 @@ private val ARTWORK_SCHEMES = setOf(
+     "file",
+ )
+ private val signedIntegerAtStart = Regex(pattern = """^[+-]?\d+""")
++private val absoluteHierarchicalUriPrefix = Regex(
++    pattern = """[A-Za-z][A-Za-z0-9+.-]*://[^/?#\s\\]*""",
++)
++private val UNENCODED_URI_CHARS = setOf(
++    ' ',
++    '"',
++    '<',
++    '>',
++    '[',
++    ']',
++    '^',
++    '`',
++    '{',
++    '|',
++    '}',
++)
+diff --git a/core/data/src/test/java/dev/anilbeesetti/nextplayer/core/data/playlist/M3UParserTest.kt b/core/data/src/test/java/dev/anilbeesetti/nextplayer/core/data/playlist/M3UParserTest.kt
+index 7bbb2fc..7a914fa 100644
+--- a/core/data/src/test/java/dev/anilbeesetti/nextplayer/core/data/playlist/M3UParserTest.kt
++++ b/core/data/src/test/java/dev/anilbeesetti/nextplayer/core/data/playlist/M3UParserTest.kt
+@@ -334,6 +334,105 @@ class M3UParserTest {
+         }
+     }
+ 
++    @Test
++    fun parsesAbsoluteUrlsContainingSpacesAndBracketsWithoutDoubleEncoding() {
++        val result = parser.parseContent(
++            content = """
++                #EXTM3U
++                #EXTINF:-1 tvg-logo="https://img.example/my logo.png",Event 1
++                http://localhost/a1 test.mp4
++                #EXTINF:-1,Event 2
++                http://localhost/a2.mkv
++                #EXTINF:-1,Event 3
++                http://localhost/a5 play.mp4
++                https://example.com/My%20Shows/Episode 1 [1080p].mp4?token=a b#part 1
++                http://localhost/100% fun.mp4
++                http://[::1]:8080/dir name/clip 2.mp4
++                rtsp://example.com/live stream/ch 1
++                content://provider/My Videos/clip 1.mp4
++                file:///storage/emulated/0/My Videos/clip 1.mp4
++            """.trimIndent(),
++            source = remoteSource(),
++        ).getOrThrow()
++
++        assertEquals(
++            listOf(
++                "http://localhost/a1%20test.mp4",
++                "http://localhost/a2.mkv",
++                "http://localhost/a5%20play.mp4",
++                "https://example.com/My%20Shows/Episode%201%20%5B1080p%5D.mp4?token=a%20b#part%201",
++                "http://localhost/100%25%20fun.mp4",
++                "http://[::1]:8080/dir%20name/clip%202.mp4",
++                "rtsp://example.com/live%20stream/ch%201",
++                "content://provider/My%20Videos/clip%201.mp4",
++                "file:///storage/emulated/0/My%20Videos/clip%201.mp4",
++            ),
++            result.items.map { it.uri },
++        )
++        assertEquals(
++            "https://img.example/my%20logo.png",
++            result.items[0].tvgLogo,
++        )
++        assertEquals(
++            "Episode 1 [1080p]",
++            result.items[3].title,
++        )
++    }
++
++    @Test
++    fun rejectsMalformedAuthoritiesTraversalAndBackslashesWhenEncodingSpaces() {
++        val result = parser.parseContent(
++            content = """
++                #EXTM3U
++                http://bad host/a1 test.mp4
++                content://bad authority/videos/clip 1.mp4
++                http://localhost/my dir/../secret.mp4
++                http://localhost/my dir\video.mp4
++                ftp://localhost/a1 test.mp4
++                http://localhost/valid clip.mp4
++            """.trimIndent(),
++            source = remoteSource(),
++        ).getOrThrow()
++
++        assertEquals(
++            listOf("http://localhost/valid%20clip.mp4"),
++            result.items.map { it.uri },
++        )
++    }
++
++    @Test
++    fun readsHttpUrlContainingSpaces() {
++        val server = HttpServer.create(
++            InetSocketAddress(0),
++            0,
++        )
++        server.createContext("/My List.m3u") { exchange ->
++            val body = "http://localhost/a1 test.mp4".encodeToByteArray()
++            exchange.sendResponseHeaders(
++                200,
++                body.size.toLong(),
++            )
++            exchange.responseBody.use { it.write(body) }
++        }
++        server.start()
++        try {
++            val result = runBlocking {
++                parser.parseUrl(url = "http://127.0.0.1:${server.address.port}/My List.m3u")
++            }.getOrThrow()
++
++            assertEquals(
++                "My List",
++                result.playlistName,
++            )
++            assertEquals(
++                "http://localhost/a1%20test.mp4",
++                result.items.single().uri,
++            )
++        } finally {
++            server.stop(0)
++        }
++    }
++
+     private fun remoteSource() = M3USource.Remote(
+         uri = URI("https://example.com/lists/catalog.m3u"),
+         fallbackName = "catalog.m3u",

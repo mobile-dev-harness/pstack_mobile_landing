@@ -1,0 +1,31 @@
+---
+title: "AntennaPod SleepTimer x Media3PlaybackService"
+---
+stateDiagram-v2
+  state "Legend" as legend {
+    lg0: Idle
+    lg1: Running
+  }
+  class lg0 blue
+  class lg1 teal
+  s0: Idle (no timer)
+  s1: ClockTimer active (>10s)
+  s2: EpisodeTimer active (>10s)
+  s3: ClockTimer expiring (<10s, Shake on)
+  s4: EpisodeTimer expiring (<10s, Shake on)
+  [*] --> s0
+  s0 --> s1: start clock timer
+  s0 --> s2: start 1-ep timer
+  s1 --> s0: user disables timer
+  s1 --> s3: enter last 10s
+  s2 --> s0: user disables timer or episode finishes naturally
+  s2 --> s4: enter last 10s
+  s3 --> s0: clock timer expires or user disables timer
+  s3 --> s1: shake reset / extend timer
+  s4 --> s0: user disables timer or episode finishes naturally
+  s4 --> s2: shake reset / extend timer
+  class s0 blue
+  class s1 teal
+  class s2 teal
+  class s3 teal
+  class s4 teal

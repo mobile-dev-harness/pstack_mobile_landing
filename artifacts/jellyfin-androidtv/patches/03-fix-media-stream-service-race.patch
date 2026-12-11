@@ -1,0 +1,325 @@
+diff --git a/playback/core/src/main/kotlin/mediastream/MediaStreamService.kt b/playback/core/src/main/kotlin/mediastream/MediaStreamService.kt
+index 08db03f..79251a4 100644
+--- a/playback/core/src/main/kotlin/mediastream/MediaStreamService.kt
++++ b/playback/core/src/main/kotlin/mediastream/MediaStreamService.kt
+@@ -1,10 +1,10 @@
+ package org.jellyfin.playback.core.mediastream
+ 
++import kotlinx.coroutines.CancellationException
+ import kotlinx.coroutines.Dispatchers
+-import kotlinx.coroutines.flow.launchIn
+-import kotlinx.coroutines.flow.onEach
++import kotlinx.coroutines.Job
++import kotlinx.coroutines.flow.collectLatest
+ import kotlinx.coroutines.launch
+-import kotlinx.coroutines.plus
+ import kotlinx.coroutines.withContext
+ import org.jellyfin.playback.core.plugin.PlayerService
+ import org.jellyfin.playback.core.queue.QueueEntry
+@@ -23,18 +23,26 @@ internal class MediaStreamService(
+ 		private const val TIMED_EVENT_PRELOAD = "MediaStreamServicePreloadNext"
+ 	}
+ 
++	private var preloadJob: Job? = null
++
+ 	override suspend fun onInitialize() {
+-		manager.queue.entry.onEach { entry ->
+-			Timber.d("Queue entry changed to $entry")
++		coroutineScope.launch(Dispatchers.Main) {
++			manager.queue.entry.collectLatest { entry ->
++				Timber.d("Queue entry changed to $entry")
++				preloadJob?.cancel()
++				preloadJob = null
+ 
+-			if (entry == null) {
+-				val backend = requireNotNull(manager.backend)
+-				backend.stop()
+-			} else {
+-				playEntry(entry)
+-				entry.ensurePreloadTimedEvent()
++				if (entry == null) {
++					val backend = requireNotNull(manager.backend)
++					backend.stop()
++				} else {
++					playEntry(entry)
++					if (manager.queue.entry.value === entry) {
++						entry.ensurePreloadTimedEvent()
++					}
++				}
+ 			}
+-		}.launchIn(coroutineScope + Dispatchers.Main)
++		}
+ 	}
+ 
+ 	private suspend fun QueueEntry.ensureMediaStream(): Boolean {
+@@ -44,6 +52,7 @@ internal class MediaStreamService(
+ 					resolver.getStream(this@ensureMediaStream)
+ 				}
+ 			}.onFailure {
++				if (it is CancellationException) throw it
+ 				Timber.e(it, "Media stream resolver failed for $this")
+ 			}.getOrNull()
+ 		}
+@@ -70,6 +79,7 @@ internal class MediaStreamService(
+ 	private suspend fun playEntry(entry: QueueEntry) {
+ 		val backend = requireNotNull(manager.backend)
+ 		val hasMediaStream = entry.ensureMediaStream()
++		if (manager.queue.entry.value !== entry) return
+ 
+ 		if (hasMediaStream) {
+ 			backend.playItem(entry)
+@@ -85,17 +95,23 @@ internal class MediaStreamService(
+ 		}
+ 	}
+ 
+-	private fun preloadNextEntry() = coroutineScope.launch(Dispatchers.Main) {
+-		// Peek into the next item to preload
+-		val nextItem = manager.queue.peekNext() ?: return@launch
++	private fun preloadNextEntry() {
++		preloadJob?.cancel()
++		preloadJob = coroutineScope.launch(Dispatchers.Main) {
++			val currentEntry = manager.queue.entry.value ?: return@launch
+ 
+-		// Preload media stream information
+-		val hasMediaStream = nextItem.ensureMediaStream()
++			// Peek into the next item to preload
++			val nextItem = manager.queue.peekNext() ?: return@launch
+ 
+-		if (hasMediaStream) {
+-			// Preload media in backend
+-			val backend = requireNotNull(manager.backend)
+-			backend.prepareItem(nextItem)
++			// Preload media stream information
++			val hasMediaStream = nextItem.ensureMediaStream()
++			if (manager.queue.entry.value !== currentEntry) return@launch
++
++			if (hasMediaStream) {
++				// Preload media in backend
++				val backend = requireNotNull(manager.backend)
++				backend.prepareItem(nextItem)
++			}
+ 		}
+ 	}
+ }
+diff --git a/playback/core/src/test/kotlin/mediastream/MediaStreamServiceTests.kt b/playback/core/src/test/kotlin/mediastream/MediaStreamServiceTests.kt
+new file mode 100644
+index 0000000..7344d20
+--- /dev/null
++++ b/playback/core/src/test/kotlin/mediastream/MediaStreamServiceTests.kt
+@@ -0,0 +1,216 @@
++package org.jellyfin.playback.core.mediastream
++
++import io.kotest.core.spec.style.FunSpec
++import io.kotest.matchers.collections.shouldContain
++import io.kotest.matchers.collections.shouldNotContain
++import io.kotest.matchers.nulls.shouldBeNull
++import io.kotest.matchers.shouldBe
++import io.mockk.every
++import io.mockk.mockk
++import io.mockk.mockkStatic
++import io.mockk.unmockkStatic
++import kotlinx.coroutines.CompletableDeferred
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.MainCoroutineDispatcher
++import kotlinx.coroutines.Runnable
++import kotlinx.coroutines.delay
++import kotlinx.coroutines.withTimeout
++import org.jellyfin.playback.core.NoOpPlayerVolumeState
++import org.jellyfin.playback.core.PlaybackManager
++import org.jellyfin.playback.core.PlaybackManagerOptions
++import org.jellyfin.playback.core.backend.BasePlayerBackend
++import org.jellyfin.playback.core.model.PositionInfo
++import org.jellyfin.playback.core.queue.QueueEntry
++import org.jellyfin.playback.core.queue.QueueEntryMetadata
++import org.jellyfin.playback.core.queue.QueueService
++import org.jellyfin.playback.core.queue.metadata
++import org.jellyfin.playback.core.queue.queue
++import org.jellyfin.playback.core.queue.supplier.QueueSupplier
++import org.jellyfin.playback.core.support.PlaySupportReport
++import org.jellyfin.playback.core.timedevent.BlockActivation
++import org.jellyfin.playback.core.timedevent.TimedEvent
++import org.jellyfin.playback.core.timedevent.timedEvents
++import org.jellyfin.playback.core.ui.PlayerSubtitleView
++import org.jellyfin.playback.core.ui.PlayerSurfaceView
++import kotlin.coroutines.CoroutineContext
++import kotlin.time.Duration
++import kotlin.time.Duration.Companion.seconds
++
++private object TestMainDispatcher : MainCoroutineDispatcher() {
++	override val immediate: MainCoroutineDispatcher get() = this
++	override fun dispatch(context: CoroutineContext, block: Runnable) = Dispatchers.Default.dispatch(context, block)
++}
++
++private fun testEntry(name: String): QueueEntry = QueueEntry().apply {
++	metadata = QueueEntryMetadata(mediaId = name, title = name)
++}
++
++private class SimpleSupplier(private val items: List<QueueEntry>) : QueueSupplier {
++	override val size: Int get() = items.size
++	override suspend fun getItem(index: Int): QueueEntry? = items.getOrNull(index)
++}
++
++private class RecordingBackend : BasePlayerBackend() {
++	val playedItems = mutableListOf<QueueEntry>()
++	val preparedItems = mutableListOf<QueueEntry>()
++
++	override fun supportsStream(stream: MediaStream): PlaySupportReport = mockk(relaxed = true)
++	override fun setSurfaceView(surfaceView: PlayerSurfaceView?) = Unit
++	override fun setSubtitleView(surfaceView: PlayerSubtitleView?) = Unit
++	override fun prepareItem(item: QueueEntry) {
++		synchronized(preparedItems) { preparedItems.add(item) }
++	}
++	override fun playItem(item: QueueEntry) {
++		synchronized(playedItems) { playedItems.add(item) }
++	}
++	override fun play() = Unit
++	override fun pause() = Unit
++	override fun stop() = Unit
++	override fun seekTo(position: Duration) = Unit
++	override fun setScrubbing(scrubbing: Boolean) = Unit
++	override fun setSpeed(speed: Float) = Unit
++	override fun getPositionInfo(): PositionInfo = PositionInfo.EMPTY
++	override fun setTimedEvents(timedEvents: List<TimedEvent>) = Unit
++}
++
++private fun streamFor(entry: QueueEntry) = PlayableMediaStream(
++	identifier = "id-${entry.metadata.mediaId}",
++	conversionMethod = MediaConversionMethod.None,
++	container = MediaStreamContainer("mp3"),
++	tracks = emptyList(),
++	queueEntry = entry,
++	url = "https://example.com/${entry.metadata.mediaId}",
++)
++
++class MediaStreamServiceTests : FunSpec({
++	beforeSpec {
++		mockkStatic(Dispatchers::class)
++		every { Dispatchers.Main } returns TestMainDispatcher
++	}
++
++	afterSpec {
++		unmockkStatic(Dispatchers::class)
++	}
++
++	test("stale failed stream resolution does not skip newly selected entry") {
++		val a = testEntry("A")
++		val b = testEntry("B")
++		val c = testEntry("C")
++		val aStarted = CompletableDeferred<Unit>()
++		val aRelease = CompletableDeferred<PlayableMediaStream?>()
++
++		val resolver = object : MediaStreamResolver {
++			override suspend fun getStream(queueEntry: QueueEntry): PlayableMediaStream? =
++				if (queueEntry === a) {
++					aStarted.complete(Unit)
++					aRelease.await()
++				} else {
++					streamFor(queueEntry)
++				}
++		}
++
++		val backend = RecordingBackend()
++		val manager = PlaybackManager(
++			backend = backend,
++			services = mutableListOf(QueueService(), MediaStreamService(listOf(resolver), Duration.ZERO)),
++			options = PlaybackManagerOptions(
++				playerVolumeState = NoOpPlayerVolumeState(),
++				defaultRewindAmount = { 10.seconds },
++				defaultFastForwardAmount = { 10.seconds },
++			),
++		)
++
++		manager.queue.addSupplier(SimpleSupplier(listOf(a, b, c)))
++		withTimeout(2.seconds) { aStarted.await() }
++
++		// Skip to B while A is still resolving
++		manager.queue.setIndex(1)
++		aRelease.complete(null)
++
++		withTimeout(2.seconds) {
++			while (synchronized(backend.playedItems) { b !in backend.playedItems }) delay(10)
++		}
++		delay(100)
++
++		manager.queue.entry.value shouldBe b
++		synchronized(backend.playedItems) { backend.playedItems.toList() } shouldContain b
++		synchronized(backend.playedItems) { backend.playedItems.toList() } shouldNotContain c
++	}
++
++	test("stale succeeded stream resolution does not play item after stop") {
++		val a = testEntry("A")
++		val aStarted = CompletableDeferred<Unit>()
++		val aRelease = CompletableDeferred<PlayableMediaStream?>()
++
++		val resolver = object : MediaStreamResolver {
++			override suspend fun getStream(queueEntry: QueueEntry): PlayableMediaStream? {
++				aStarted.complete(Unit)
++				return aRelease.await()
++			}
++		}
++
++		val backend = RecordingBackend()
++		val manager = PlaybackManager(
++			backend = backend,
++			services = mutableListOf(QueueService(), MediaStreamService(listOf(resolver), Duration.ZERO)),
++			options = PlaybackManagerOptions(
++				playerVolumeState = NoOpPlayerVolumeState(),
++				defaultRewindAmount = { 10.seconds },
++				defaultFastForwardAmount = { 10.seconds },
++			),
++		)
++
++		manager.queue.addSupplier(SimpleSupplier(listOf(a)))
++		withTimeout(2.seconds) { aStarted.await() }
++
++		manager.state.stop()
++		aRelease.complete(streamFor(a))
++		delay(150)
++
++		manager.queue.entry.value.shouldBeNull()
++		synchronized(backend.playedItems) { backend.playedItems.toList() } shouldNotContain a
++	}
++
++	test("in-flight preload is cancelled on stop and does not prepare item on stopped backend") {
++		val a = testEntry("A")
++		val b = testEntry("B")
++		val bStarted = CompletableDeferred<Unit>()
++		val bRelease = CompletableDeferred<PlayableMediaStream?>()
++
++		val resolver = object : MediaStreamResolver {
++			override suspend fun getStream(queueEntry: QueueEntry): PlayableMediaStream? =
++				if (queueEntry === b) {
++					bStarted.complete(Unit)
++					bRelease.await()
++				} else {
++					streamFor(queueEntry)
++				}
++		}
++
++		val backend = RecordingBackend()
++		val manager = PlaybackManager(
++			backend = backend,
++			services = mutableListOf(QueueService(), MediaStreamService(listOf(resolver), 15.seconds)),
++			options = PlaybackManagerOptions(
++				playerVolumeState = NoOpPlayerVolumeState(),
++				defaultRewindAmount = { 10.seconds },
++				defaultFastForwardAmount = { 10.seconds },
++			),
++		)
++
++		manager.queue.addSupplier(SimpleSupplier(listOf(a, b)))
++		withTimeout(2.seconds) {
++			while (a.timedEvents.isNullOrEmpty()) delay(10)
++		}
++
++		val preloadBlock = a.timedEvents!!.first() as TimedEvent.Block
++		preloadBlock.onActivate?.invoke(BlockActivation.Natural(Duration.ZERO))
++		withTimeout(2.seconds) { bStarted.await() }
++
++		manager.state.stop()
++		bRelease.complete(streamFor(b))
++		delay(150)
++
++		synchronized(backend.preparedItems) { backend.preparedItems.toList() } shouldNotContain b
++	}
++})

@@ -1,0 +1,250 @@
+diff --git a/playback/core/src/main/kotlin/queue/order/RandomOrderIndexProvider.kt b/playback/core/src/main/kotlin/queue/order/RandomOrderIndexProvider.kt
+index 6f14e58..27b696d 100644
+--- a/playback/core/src/main/kotlin/queue/order/RandomOrderIndexProvider.kt
++++ b/playback/core/src/main/kotlin/queue/order/RandomOrderIndexProvider.kt
+@@ -12,13 +12,19 @@ internal class RandomOrderIndexProvider : OrderIndexProvider {
+ 		size: Int,
+ 		playedIndices: Collection<Int>,
+ 		currentIndex: Int,
+-	) = List(amount) { i ->
+-		if (i <= nextIndices.lastIndex) {
+-			nextIndices[i]
+-		} else {
+-			val index = Random.nextInt(size)
+-			nextIndices.add(index)
+-			index
++	): Collection<Int> {
++		if (amount <= 0 || size <= 0) return emptyList()
++
++		nextIndices.removeAll { it !in 0 until size }
++
++		return List(amount) { i ->
++			if (i <= nextIndices.lastIndex) {
++				nextIndices[i]
++			} else {
++				val index = Random.nextInt(size)
++				nextIndices.add(index)
++				index
++			}
+ 		}
+ 	}
+ 
+@@ -28,6 +34,6 @@ internal class RandomOrderIndexProvider : OrderIndexProvider {
+ 	}
+ 
+ 	override fun useNextIndex() {
+-		nextIndices.removeAt(0)
++		nextIndices.removeFirstOrNull()
+ 	}
+ }
+diff --git a/playback/core/src/main/kotlin/queue/order/ShuffleOrderIndexProvider.kt b/playback/core/src/main/kotlin/queue/order/ShuffleOrderIndexProvider.kt
+index 16b0d67..a0c9157 100644
+--- a/playback/core/src/main/kotlin/queue/order/ShuffleOrderIndexProvider.kt
++++ b/playback/core/src/main/kotlin/queue/order/ShuffleOrderIndexProvider.kt
+@@ -1,6 +1,7 @@
+ package org.jellyfin.playback.core.queue.order
+ 
+ import kotlin.math.min
++import kotlin.random.Random
+ 
+ internal class ShuffleOrderIndexProvider : OrderIndexProvider {
+ 	private val nextIndices = mutableListOf<Int>()
+@@ -13,22 +14,29 @@ internal class ShuffleOrderIndexProvider : OrderIndexProvider {
+ 		playedIndices: Collection<Int>,
+ 		currentIndex: Int,
+ 	): Collection<Int> {
+-		val remainingItemsSize = size - playedIndices.size
+-		return if (remainingItemsSize <= 0) {
+-			emptyList()
+-		} else {
+-			val remainingIndices = (0..size).filterNot {
+-				it in playedIndices || it in nextIndices
+-			}
++		if (amount <= 0 || size <= 0) return emptyList()
++
++		val excluded = buildSet {
++			addAll(playedIndices)
++			if (currentIndex in 0 until size) add(currentIndex)
++		}
++
++		nextIndices.removeAll { it !in 0 until size || it in excluded }
++
++		val remainingIndices = (0 until size).filterNotTo(mutableListOf()) {
++			it in excluded || it in nextIndices
++		}
++
++		val totalAvailable = nextIndices.size + remainingIndices.size
++		if (totalAvailable <= 0) return emptyList()
+ 
+-			List(min(amount, remainingItemsSize)) { i ->
+-				if (i < nextIndices.lastIndex) {
+-					nextIndices[i]
+-				} else {
+-					val index = remainingIndices.random()
+-					nextIndices.add(index)
+-					index
+-				}
++		return List(min(amount, totalAvailable)) { i ->
++			if (i <= nextIndices.lastIndex) {
++				nextIndices[i]
++			} else {
++				val index = remainingIndices.removeAt(Random.nextInt(remainingIndices.size))
++				nextIndices.add(index)
++				index
+ 			}
+ 		}
+ 	}
+@@ -39,6 +47,6 @@ internal class ShuffleOrderIndexProvider : OrderIndexProvider {
+ 	}
+ 
+ 	override fun useNextIndex() {
+-		nextIndices.removeAt(0)
++		nextIndices.removeFirstOrNull()
+ 	}
+ }
+diff --git a/playback/core/src/test/kotlin/queue/order/RandomOrderIndexProviderTests.kt b/playback/core/src/test/kotlin/queue/order/RandomOrderIndexProviderTests.kt
+new file mode 100644
+index 0000000..e5310d5
+--- /dev/null
++++ b/playback/core/src/test/kotlin/queue/order/RandomOrderIndexProviderTests.kt
+@@ -0,0 +1,29 @@
++package org.jellyfin.playback.core.queue.order
++
++import io.kotest.core.spec.style.FunSpec
++import io.kotest.matchers.collections.shouldBeEmpty
++import io.kotest.matchers.collections.shouldContainExactly
++import io.kotest.matchers.collections.shouldHaveSize
++import io.kotest.matchers.ints.shouldBeInRange
++import org.jellyfin.playback.core.queue.Queue
++
++class RandomOrderIndexProviderTests : FunSpec({
++	test("provideIndices returns emptyList when size or amount is non-positive") {
++		val provider = RandomOrderIndexProvider()
++		provider.provideIndices(1, 0, emptyList(), Queue.INDEX_NONE).shouldBeEmpty()
++		provider.provideIndices(1, -1, emptyList(), Queue.INDEX_NONE).shouldBeEmpty()
++		provider.provideIndices(0, 5, emptyList(), 0).shouldBeEmpty()
++		provider.useNextIndex()
++	}
++
++	test("provideIndices caches generated indices and drops stale out-of-bounds entries when size shrinks") {
++		val provider = RandomOrderIndexProvider()
++		val first = provider.provideIndices(5, 10, emptyList(), 0).toList()
++		val second = provider.provideIndices(5, 10, emptyList(), 0).toList()
++		second shouldContainExactly first
++
++		val afterShrink = provider.provideIndices(5, 2, emptyList(), 0).toList()
++		afterShrink shouldHaveSize 5
++		afterShrink.forEach { it shouldBeInRange (0 until 2) }
++	}
++})
+diff --git a/playback/core/src/test/kotlin/queue/order/ShuffleOrderIndexProviderTests.kt b/playback/core/src/test/kotlin/queue/order/ShuffleOrderIndexProviderTests.kt
+new file mode 100644
+index 0000000..2ca75fb
+--- /dev/null
++++ b/playback/core/src/test/kotlin/queue/order/ShuffleOrderIndexProviderTests.kt
+@@ -0,0 +1,105 @@
++package org.jellyfin.playback.core.queue.order
++
++import io.kotest.core.spec.style.FunSpec
++import io.kotest.matchers.collections.shouldBeEmpty
++import io.kotest.matchers.collections.shouldContainExactly
++import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
++import io.kotest.matchers.collections.shouldHaveSize
++import io.kotest.matchers.collections.shouldNotContain
++import io.kotest.matchers.ints.shouldBeInRange
++import io.kotest.matchers.shouldBe
++import org.jellyfin.playback.core.queue.Queue
++
++class ShuffleOrderIndexProviderTests : FunSpec({
++	test("provideIndices returns only valid indices in 0 until size without duplicates or currentIndex") {
++		val size = 5
++		repeat(50) {
++			val provider = ShuffleOrderIndexProvider()
++			val result = provider.provideIndices(
++				amount = 10,
++				size = size,
++				playedIndices = emptyList(),
++				currentIndex = 0,
++			).toList()
++
++			result shouldHaveSize (size - 1)
++			result.distinct() shouldHaveSize (size - 1)
++			result shouldNotContain 0
++			result.forEach { it shouldBeInRange (0 until size) }
++		}
++	}
++
++	test("provideIndices is idempotent across repeated peeks including single cached entry") {
++		val provider = ShuffleOrderIndexProvider()
++
++		val first = provider.provideIndices(
++			amount = 1,
++			size = 4,
++			playedIndices = listOf(0),
++			currentIndex = 0,
++		).toList()
++		val second = provider.provideIndices(
++			amount = 1,
++			size = 4,
++			playedIndices = listOf(0),
++			currentIndex = 0,
++		).toList()
++
++		second shouldContainExactly first
++	}
++
++	test("stepping through provideIndices and useNextIndex visits every remaining entry exactly once") {
++		val size = 6
++		repeat(20) {
++			val provider = ShuffleOrderIndexProvider()
++			val played = mutableListOf<Int>()
++			var current = 0
++			val visited = mutableListOf(current)
++
++			while (true) {
++				val peeked = provider.provideIndices(1, size, played, current).firstOrNull() ?: break
++				val next = provider.provideIndices(1, size, played, current).first()
++				next shouldBe peeked
++
++				provider.useNextIndex()
++				played.add(current)
++				current = next
++				visited.add(current)
++			}
++
++			visited shouldHaveSize size
++			visited shouldContainExactlyInAnyOrder (0 until size).toList()
++		}
++	}
++
++	test("duplicate entries in playedIndices do not exhaust unplayed items") {
++		val provider = ShuffleOrderIndexProvider()
++		val result = provider.provideIndices(
++			amount = 5,
++			size = 3,
++			playedIndices = listOf(0, 0, 0),
++			currentIndex = 0,
++		).toList()
++
++		result shouldContainExactlyInAnyOrder listOf(1, 2)
++	}
++
++	test("provideIndices returns emptyList for non-positive size or amount and useNextIndex is safe when empty") {
++		val provider = ShuffleOrderIndexProvider()
++		provider.provideIndices(1, 0, emptyList(), Queue.INDEX_NONE).shouldBeEmpty()
++		provider.provideIndices(0, 5, emptyList(), 0).shouldBeEmpty()
++		provider.useNextIndex()
++	}
++
++	test("notifyRemoved removes target index and shifts higher cached indices") {
++		val provider = ShuffleOrderIndexProvider()
++		val initial = provider.provideIndices(3, 4, emptyList(), 0).toList()
++		val removed = initial.first()
++
++		provider.notifyRemoved(removed)
++
++		val after = provider.provideIndices(3, 3, emptyList(), 0).toList()
++		val expected = initial.drop(1).map { if (it > removed) it - 1 else it }
++		after shouldContainExactly expected
++	}
++})
