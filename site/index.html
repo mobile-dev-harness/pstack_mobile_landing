@@ -295,7 +295,7 @@
           <div>
             <div class="eyebrow" style="color: #fcd34d;">REAL-WORLD POSTMORTEM</div>
             <h3>前置教训：先审 AI 贡献政策，再触外部 PR</h3>
-            <p>在 <code>jellyfin/jellyfin-androidtv</code> 上，尽管本地全仓 151 tasks 与 Detekt 全绿，但两条 Issue 因未用官方模板且触及 Jellyfin 严格的 LLM/AI 禁用政策被关闭。这条真实教训已固化为第 0 步硬闸门。</p>
+            <p>在 <code>jellyfin/jellyfin-androidtv</code> 上，尽管本地全仓 151 tasks 与 Detekt 全绿，但两条 Issue 因未用官方模板且触及 Jellyfin LLM/AI 政策被关闭，对应 PR #6073 / #6074 也已主动撤回关闭。这条真实教训已固化为第 0 步硬闸门。</p>
           </div>
           <ul class="callout-list">
             <li><span class="callout-arrow">↗</span><span><strong>尊重社区红线</strong> 禁止 AI 参与的仓库立即停止推送（如暂停 Jellyfin 第 3 分支），仅保留本地技术复盘。</span></li>
@@ -334,7 +334,7 @@
           <button type="button" class="repo-tab-btn" role="tab" aria-selected="false" data-repo-tab="jellyfin">
             <div class="repo-tab-top">
               <span class="repo-tab-num">REPO 02</span>
-              <span class="pill pill-red">触及 AI 政策已停推</span>
+              <span class="pill pill-red">触及 AI 政策已撤回</span>
             </div>
             <div class="repo-tab-name">jellyfin / jellyfin-androidtv</div>
             <div class="repo-tab-meta">10 实锤 + 1 线索 · 3 分支 · 队列与异步流竞态</div>
@@ -832,7 +832,7 @@
           <article>
             <div class="limit-tag">BOUNDARY 02 · JELLYFIN TV</div>
             <h4>本地 151 tasks 全绿，上游因政策停推</h4>
-            <p>本地通过全仓 <code>./gradlew test</code>（151 tasks）、Detekt 0 告警与 Lint；因触及 Jellyfin 禁用 AI 政策，上游外部 CI 未获批准且第 3 分支已停推；LEAD-01 未跑 ExoPlayer 实测。</p>
+            <p>本地通过全仓 <code>./gradlew test</code>（151 tasks）、Detekt 0 告警与 Lint；因触及 Jellyfin LLM/AI 政策，上游外部 CI 未获批准，PR #6073/#6074 已主动撤回关闭且第 3 分支停推；LEAD-01 未跑 ExoPlayer 实测。</p>
           </article>
           <article>
             <div class="limit-tag">BOUNDARY 03 · NEXT PLAYER</div>

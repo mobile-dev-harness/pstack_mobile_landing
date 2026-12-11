@@ -126,12 +126,12 @@ assertEquals(1, shadowSensorManager.getListeners().size()); // BUG: 传感器仍
     jellyfin: {
       name: 'jellyfin / jellyfin-androidtv',
       subtitle: 'Jellyfin Android TV 客户端（★4.8k+）· 基线 master @ 9ec1b7b · 模块 playback:core',
-      summary: '用 QueueLifecycle.tla 与 MediaStreamAndBackend.tla 挖出 10 个实锤状态机与协程竞态缺陷（+ 1 个待验 ExoPlayerBackend 线索），本地全仓 151 Gradle tasks + Detekt 0 告警通过；后因发现触及 Jellyfin 严格禁止 AI/LLM 贡献政策，立即暂停外部推送并留档复盘。',
+      summary: '用 QueueLifecycle.tla 与 MediaStreamAndBackend.tla 挖出 10 个实锤状态机与协程竞态缺陷（+ 1 个待验 ExoPlayerBackend 线索），本地全仓 151 Gradle tasks + Detekt 0 告警通过；因触及 Jellyfin LLM/AI 政策且未用官方 Issue 模板，已礼貌回复并主动撤回关闭 PR #6073/#6074，同时暂停第 3 分支推送。',
       links: [
         { label: 'Issue #6071 (CLOSED/AI Policy)', url: 'https://github.com/jellyfin/jellyfin-androidtv/issues/6071' },
-        { label: 'PR #6073 (OPEN)', url: 'https://github.com/jellyfin/jellyfin-androidtv/pull/6073' },
+        { label: 'PR #6073 (CLOSED · 已撤回)', url: 'https://github.com/jellyfin/jellyfin-androidtv/pull/6073' },
         { label: 'Issue #6072 (CLOSED/AI Policy)', url: 'https://github.com/jellyfin/jellyfin-androidtv/issues/6072' },
-        { label: 'PR #6074 (OPEN)', url: 'https://github.com/jellyfin/jellyfin-androidtv/pull/6074' },
+        { label: 'PR #6074 (CLOSED · 已撤回)', url: 'https://github.com/jellyfin/jellyfin-androidtv/pull/6074' },
         { label: 'TLA+ & Patch 档案 ↗', url: 'https://github.com/mobile-dev-harness/pstack_mobile_landing/tree/main/artifacts/jellyfin-androidtv' }
       ],
       dossiers: [
@@ -142,7 +142,7 @@ assertEquals(1, shadowSensorManager.getListeners().size()); // BUG: 传感器仍
           branch: 'fix/shuffle-random-order-index-provider @ 20618d2',
           badges: [
             { text: '4 个实锤缺陷', tone: 'green' },
-            { text: 'PR #6073 · Issue 已因 AI 政策关闭', tone: 'red' },
+            { text: 'PR #6073 · 触及 AI 政策已撤回/关闭', tone: 'red' },
             { text: '151 tasks PASSED', tone: 'blue' }
           ],
           discover: 'QueueLifecycle.tla 2–3 步反例击穿 NoCrash（空队列调 Random.nextInt(0)）与 NoShuffleOutOfBounds（ShuffleOrderIndexProvider.kt:20 闭区间 0..size 抽出越界下标 size）；源码交叉核对另发现缓存判断 i < nextIndices.lastIndex 静默丢弃预取项，及未排除 currentIndex 导致 peekNext 产出重复曲目。',
@@ -183,7 +183,7 @@ test("BUG-1d: RandomOrderIndexProvider crashes on size == 0") {
           branch: 'fix/queue-service-lifecycle @ 796d42e',
           badges: [
             { text: '4 个实锤缺陷', tone: 'green' },
-            { text: 'PR #6074 · Issue 已因 AI 政策关闭', tone: 'red' },
+            { text: 'PR #6074 · 触及 AI 政策已撤回/关闭', tone: 'red' },
             { text: '151 tasks PASSED', tone: 'blue' }
           ],
           discover: 'QueueLifecycle.tla 2–4 步反例依次击穿 EntryIndexConsistent（删当前末项后 _entry 未清）、EstimatedSizeAccurate（clear() 漏重置 removedEntries 扣减新队列长度）、NoStaleStreamEnd（延迟到达的旧曲 MediaStreamEnded 误跳过新曲）；全仓检索同时确认 OrderIndexProvider.reset() 零调用。',
@@ -483,14 +483,14 @@ fun \`fileSize listFiles and closing another stream keep shared DiskShare connec
     { id: 'AP-01', repo: 'antennapod', repoLabel: 'AntennaPod', title: 'EpisodeSleepTimer 跳过片尾/拖到结尾泄漏为僵尸定时器（命中 #8712）', file: 'EpisodeSleepTimer.java:31-44 · Media3PlaybackService.java:963-971', method: 'TLC 2 步反例 + Robolectric', status: 'PR #9002 · CI 12/12 ✅', tone: 'green', link: 'https://github.com/AntennaPod/AntennaPod/pull/9002' },
     { id: 'AP-02', repo: 'antennapod', repoLabel: 'AntennaPod', title: 'EpisodeSleepTimer 自然到期残留死引用阻断自动睡眠定时', file: 'Media3PlaybackService.java:441,882-896', method: 'TLC 2 步反例 + Robolectric', status: 'PR #9002 · CI 12/12 ✅', tone: 'green', link: 'https://github.com/AntennaPod/AntennaPod/pull/9002' },
     { id: 'AP-03', repo: 'antennapod', repoLabel: 'AntennaPod', title: 'ClockSleepTimer 摇一摇重置或延长后未注销 ShakeListener', file: 'ClockSleepTimer.java:137-147', method: 'TLC 3 步反例 + Robolectric', status: 'PR #9003 · APPROVED', tone: 'green', link: 'https://github.com/AntennaPod/AntennaPod/pull/9003' },
-    { id: 'JF-01', repo: 'jellyfin', repoLabel: 'Jellyfin TV', title: 'ShuffleOrderIndexProvider 闭区间 (0..size) 产出越界下标 size', file: 'ShuffleOrderIndexProvider.kt:20', method: 'TLC 3 步反例 + Kotest', status: 'PR #6073 · Issue 已关', tone: 'red', link: 'https://github.com/jellyfin/jellyfin-androidtv/pull/6073' },
-    { id: 'JF-02', repo: 'jellyfin', repoLabel: 'Jellyfin TV', title: 'ShuffleOrderIndexProvider 缓存判断 i < lastIndex 静默丢弃预取曲目', file: 'ShuffleOrderIndexProvider.kt:25', method: '契约审查 + Kotest', status: 'PR #6073 · Issue 已关', tone: 'red', link: 'https://github.com/jellyfin/jellyfin-androidtv/pull/6073' },
-    { id: 'JF-03', repo: 'jellyfin', repoLabel: 'Jellyfin TV', title: 'ShuffleOrderIndexProvider 未排除 currentIndex 且多条预取产出重复下标', file: 'ShuffleOrderIndexProvider.kt:20-31', method: '状态机建模 + Kotest', status: 'PR #6073 · Issue 已关', tone: 'red', link: 'https://github.com/jellyfin/jellyfin-androidtv/pull/6073' },
-    { id: 'JF-04', repo: 'jellyfin', repoLabel: 'Jellyfin TV', title: 'RandomOrderIndexProvider 缺 size <= 0 守卫致空队列抛 IAE 崩溃', file: 'RandomOrderIndexProvider.kt:19', method: 'TLC 2 步反例 + Kotest', status: 'PR #6073 · Issue 已关', tone: 'red', link: 'https://github.com/jellyfin/jellyfin-androidtv/pull/6073' },
-    { id: 'JF-05', repo: 'jellyfin', repoLabel: 'Jellyfin TV', title: 'QueueService.clear() 漏重置 removedEntries 扣减新队列长度', file: 'QueueService.kt:146-155', method: 'TLC 4 步反例 + Kotest', status: 'PR #6074 · Issue 已关', tone: 'red', link: 'https://github.com/jellyfin/jellyfin-androidtv/pull/6074' },
-    { id: 'JF-06', repo: 'jellyfin', repoLabel: 'Jellyfin TV', title: 'QueueService.clear() 漏调 orderIndexProvider.reset() 残留大下标', file: 'QueueService.kt:146-155', method: '状态交叉检验 + Kotest', status: 'PR #6074 · Issue 已关', tone: 'red', link: 'https://github.com/jellyfin/jellyfin-androidtv/pull/6074' },
-    { id: 'JF-07', repo: 'jellyfin', repoLabel: 'Jellyfin TV', title: 'QueueService.removeEntry() 删末项残留已删 _entry 及重复写历史', file: 'QueueService.kt:123-144', method: 'TLC 2 步反例 + Kotest', status: 'PR #6074 · Issue 已关', tone: 'red', link: 'https://github.com/jellyfin/jellyfin-androidtv/pull/6074' },
-    { id: 'JF-08', repo: 'jellyfin', repoLabel: 'Jellyfin TV', title: 'QueueService 未校验过期 MediaStreamEnded 事件致误跳过新曲', file: 'QueueService.kt:60-74', method: 'TLC 4 步反例 + Kotest', status: 'PR #6074 · Issue 已关', tone: 'red', link: 'https://github.com/jellyfin/jellyfin-androidtv/pull/6074' },
+    { id: 'JF-01', repo: 'jellyfin', repoLabel: 'Jellyfin TV', title: 'ShuffleOrderIndexProvider 闭区间 (0..size) 产出越界下标 size', file: 'ShuffleOrderIndexProvider.kt:20', method: 'TLC 3 步反例 + Kotest', status: 'PR #6073 · 触及 AI 政策已撤回/关闭', tone: 'red', link: 'https://github.com/jellyfin/jellyfin-androidtv/pull/6073' },
+    { id: 'JF-02', repo: 'jellyfin', repoLabel: 'Jellyfin TV', title: 'ShuffleOrderIndexProvider 缓存判断 i < lastIndex 静默丢弃预取曲目', file: 'ShuffleOrderIndexProvider.kt:25', method: '契约审查 + Kotest', status: 'PR #6073 · 触及 AI 政策已撤回/关闭', tone: 'red', link: 'https://github.com/jellyfin/jellyfin-androidtv/pull/6073' },
+    { id: 'JF-03', repo: 'jellyfin', repoLabel: 'Jellyfin TV', title: 'ShuffleOrderIndexProvider 未排除 currentIndex 且多条预取产出重复下标', file: 'ShuffleOrderIndexProvider.kt:20-31', method: '状态机建模 + Kotest', status: 'PR #6073 · 触及 AI 政策已撤回/关闭', tone: 'red', link: 'https://github.com/jellyfin/jellyfin-androidtv/pull/6073' },
+    { id: 'JF-04', repo: 'jellyfin', repoLabel: 'Jellyfin TV', title: 'RandomOrderIndexProvider 缺 size <= 0 守卫致空队列抛 IAE 崩溃', file: 'RandomOrderIndexProvider.kt:19', method: 'TLC 2 步反例 + Kotest', status: 'PR #6073 · 触及 AI 政策已撤回/关闭', tone: 'red', link: 'https://github.com/jellyfin/jellyfin-androidtv/pull/6073' },
+    { id: 'JF-05', repo: 'jellyfin', repoLabel: 'Jellyfin TV', title: 'QueueService.clear() 漏重置 removedEntries 扣减新队列长度', file: 'QueueService.kt:146-155', method: 'TLC 4 步反例 + Kotest', status: 'PR #6074 · 触及 AI 政策已撤回/关闭', tone: 'red', link: 'https://github.com/jellyfin/jellyfin-androidtv/pull/6074' },
+    { id: 'JF-06', repo: 'jellyfin', repoLabel: 'Jellyfin TV', title: 'QueueService.clear() 漏调 orderIndexProvider.reset() 残留大下标', file: 'QueueService.kt:146-155', method: '状态交叉检验 + Kotest', status: 'PR #6074 · 触及 AI 政策已撤回/关闭', tone: 'red', link: 'https://github.com/jellyfin/jellyfin-androidtv/pull/6074' },
+    { id: 'JF-07', repo: 'jellyfin', repoLabel: 'Jellyfin TV', title: 'QueueService.removeEntry() 删末项残留已删 _entry 及重复写历史', file: 'QueueService.kt:123-144', method: 'TLC 2 步反例 + Kotest', status: 'PR #6074 · 触及 AI 政策已撤回/关闭', tone: 'red', link: 'https://github.com/jellyfin/jellyfin-androidtv/pull/6074' },
+    { id: 'JF-08', repo: 'jellyfin', repoLabel: 'Jellyfin TV', title: 'QueueService 未校验过期 MediaStreamEnded 事件致误跳过新曲', file: 'QueueService.kt:60-74', method: 'TLC 4 步反例 + Kotest', status: 'PR #6074 · 触及 AI 政策已撤回/关闭', tone: 'red', link: 'https://github.com/jellyfin/jellyfin-androidtv/pull/6074' },
     { id: 'JF-09', repo: 'jellyfin', repoLabel: 'Jellyfin TV', title: 'MediaStreamService 旧条目 IO 解析失败仍调 queue.next() 跳过新曲', file: 'MediaStreamService.kt:27-86', method: 'TLC 4 步反例 + Kotest', status: '本地已验 · 停推', tone: 'muted', link: 'https://github.com/mobile-dev-harness/pstack_mobile_landing/blob/main/artifacts/jellyfin-androidtv/patches/03-fix-media-stream-service-race.patch' },
     { id: 'JF-10', repo: 'jellyfin', repoLabel: 'Jellyfin TV', title: 'MediaStreamService 旧解析成功/预加载在切歌或停止后拉起旧曲', file: 'MediaStreamService.kt:27-99', method: 'TLC 4/6 步反例 + Kotest', status: '本地已验 · 停推', tone: 'muted', link: 'https://github.com/mobile-dev-harness/pstack_mobile_landing/blob/main/artifacts/jellyfin-androidtv/patches/03-fix-media-stream-service-race.patch' },
     { id: 'NP-01', repo: 'nextplayer', repoLabel: 'Next Player', title: '上游 Issue #2180：后台播放切回前台后控制栏永不自动隐藏', file: 'ControlsVisibilityState.kt:22-99', method: 'Issue 溯源 + TDD 8/8', status: '本地已验 · 待推 PR', tone: 'amber', link: 'https://github.com/mobile-dev-harness/pstack_mobile_landing/blob/main/artifacts/nextplayer/patches/01-fix-controls-auto-hide-on-resume.patch' },

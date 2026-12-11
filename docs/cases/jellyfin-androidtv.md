@@ -3,7 +3,7 @@
 - **目标仓库**：[`jellyfin/jellyfin-androidtv`](https://github.com/jellyfin/jellyfin-androidtv)（Jellyfin Android TV 官方客户端，★4.8k+）
 - **基线版本**：`master @ 9ec1b7b`
 - **覆盖模块**：`playback:core`（`ShuffleOrderIndexProvider`、`RandomOrderIndexProvider`、`QueueService`、`MediaStreamService`）与 `playback:media3:exoplayer`（`ExoPlayerBackend`）
-- **交付成果**：**10 个实锤单测复现缺陷**（拆为 3 个独立修复分支）+ **1 个待实机验证线索**。前 2 组已提 Issue/PR（`#6071`/`#6073`、`#6072`/`#6074`），第 3 组保留本地分支；后因发现触及 Jellyfin 严格禁止 AI/LLM 贡献政策，**立即停止外部推送并做完整复盘**。
+- **交付成果**：**10 个实锤单测复现缺陷**（拆为 3 个独立修复分支）+ **1 个待实机验证线索**。前 2 组已提 Issue/PR（`#6071`/`#6073`、`#6072`/`#6074`），第 3 组保留本地分支；后因触及 Jellyfin LLM/AI 政策且未用官方 Issue 模板，**已主动撤回关闭 PR `#6073`/`#6074`，暂停第 3 分支推送并做完整复盘**。
 - **原始档案**：[`artifacts/jellyfin-androidtv/`](https://github.com/mobile-dev-harness/pstack_mobile_landing/tree/main/artifacts/jellyfin-androidtv)（含 2 份 TLA+ 规范、TLC 反例报告、2 份 Kotest 复现集与 3 个 Unified Patch）。
 
 ---
@@ -149,9 +149,9 @@ manager.queue.entry.value shouldBe b
 
 ### 4.2 真实踩坑复盘：上游 AI 贡献政策红线
 
-> **事实记录**：Issue [#6071](https://github.com/jellyfin/jellyfin-androidtv/issues/6071) 与 [#6072](https://github.com/jellyfin/jellyfin-androidtv/issues/6072) 提交后，维护者 `nielsvanvelzen` 将两条 Issue 关闭（`CLOSED / NOT_PLANNED`），指出未按官方 Issue 模板填写且违反了 Jellyfin 的 LLM/AI Development Policy，明确表示不接收 AI 参与的贡献。PR `#6073` 与 `#6074` 当前仍处于 `OPEN`（未触发需维护者批准的外部 CI 工作流）。
+> **事实记录**：Issue [#6071](https://github.com/jellyfin/jellyfin-androidtv/issues/6071) 与 [#6072](https://github.com/jellyfin/jellyfin-androidtv/issues/6072) 提交后，维护者 `nielsvanvelzen` 将两条 Issue 关闭（`CLOSED / NOT_PLANNED`），指出未按官方 Issue 模板填写且违反了 Jellyfin 的 LLM/AI Development Policy，明确表示不接收该贡献。对应 PR `#6073` 与 `#6074` 未获批准运行外部 CI，已于 `2026-12-11` 礼貌回复致谢并主动撤回关闭（`CLOSED`）。
 
 **后续行动准则**：
 1. 立即暂停向 `jellyfin/jellyfin-androidtv` 推送本地第 3 个分支 `fix/media-stream-service-race`；
-2. 尊重社区边界，不与维护者争辩，后续由仓库主决定主动关闭 `#6073` / `#6074`；
+2. 尊重社区边界，不与维护者争辩，已按 Jellyfin 政策规范回复致谢并主动撤回关闭 `#6073` / `#6074`（后续待补齐更清晰的动态复现与更务实的修复后验证、并严格按模板与政策规范后再评估重提）；
 3. 技术资产本身（TLA+ 模型、10 条实锤反例与最小修复）完整沉淀在本档案库中供学习与复用，并将“先检核仓库 AI Policy”前移为所有外部排查的第 0 步。

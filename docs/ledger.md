@@ -11,9 +11,9 @@
 | 目标仓库 | 基线 Commit | 实锤已修复 | 待验证线索 | 修复分支数 | 上游提交状态 | 验证级别 |
 | :--- | :--- | :---: | :---: | :---: | :--- | :--- |
 | **AntennaPod/AntennaPod** | `develop @ 69ed9d1` | **3** | 0 | **2** | 2 Issue (`OPEN`) + 2 PR (`OPEN`)，CI 12/12 全绿，`#9003` 已获 APPROVED | TLC 穷举 + Robolectric + Checkstyle / SpotBugs / Lint + 上游 CI（含 5 组模拟器测试） |
-| **jellyfin/jellyfin-androidtv** | `master @ 9ec1b7b` | **10** | 1 | **3** | 2 Issue (`CLOSED / NOT_PLANNED`，触及 AI 政策) + 2 PR (`OPEN`) + 1 本地分支暂停推送 | TLC 穷举 + Kotest + Detekt / Lint + 全仓 `./gradlew test`（151 tasks） |
+| **jellyfin/jellyfin-androidtv** | `master @ 9ec1b7b` | **10** | 1 | **3** | 2 Issue (`CLOSED / NOT_PLANNED`，触及 AI 政策) + 2 PR (`CLOSED`，已主动撤回/关闭) + 1 本地分支暂停推送 | TLC 穷举 + Kotest + Detekt / Lint + 全仓 `./gradlew test`（151 tasks） |
 | **anilbeesetti/nextplayer** | `main @ 17354e9` | **6** | 1 | **6** | **0 已推送**（全部在本地分支待确认；仓库自带 `AGENTS.md`） | 模块 JVM / Robolectric / HttpServer 回归测试 + `ktlintCheck` |
-| **合计（目标仓库）** | — | **19** | **2** | **11** | **4 Issue + 4 PR + 7 本地分支** | — |
+| **合计（目标仓库）** | — | **19** | **2** | **11** | **4 Issue + 4 PR（2 OPEN / 2 已撤回）+ 7 本地分支** | — |
 
 ---
 
@@ -35,11 +35,11 @@
 
 | ID | 缺陷摘要 | 源码位置 | 发现方式 | 复现方式 | 修复分支 / Commit | 上游链接与状态 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **JF-01** | `ShuffleOrderIndexProvider` 使用闭区间 `(0..size)` 产出越界下标 `size` | `ShuffleOrderIndexProvider.kt:20` | `QueueLifecycle.tla` 3 步反例（`NoShuffleOutOfBounds`） | `PlaybackStateMachineReproTests`（BUG-1a） | `fix/shuffle-random-order-index-provider`<br/>(`20618d2`) | [Issue #6071](https://github.com/jellyfin/jellyfin-androidtv/issues/6071) (`CLOSED`)<br/>[PR #6073](https://github.com/jellyfin/jellyfin-androidtv/pull/6073) (`OPEN`) |
+| **JF-01** | `ShuffleOrderIndexProvider` 使用闭区间 `(0..size)` 产出越界下标 `size` | `ShuffleOrderIndexProvider.kt:20` | `QueueLifecycle.tla` 3 步反例（`NoShuffleOutOfBounds`） | `PlaybackStateMachineReproTests`（BUG-1a） | `fix/shuffle-random-order-index-provider`<br/>(`20618d2`) | [Issue #6071](https://github.com/jellyfin/jellyfin-androidtv/issues/6071) (`CLOSED`)<br/>[PR #6073](https://github.com/jellyfin/jellyfin-androidtv/pull/6073) (`CLOSED · 触及 AI 政策已撤回/关闭`) |
 | **JF-02** | `ShuffleOrderIndexProvider` 缓存判断 `i < nextIndices.lastIndex` 静默跳过并丢弃已预取曲目 | `ShuffleOrderIndexProvider.kt:25` | 源码契约对照 + 状态机建模 | `PlaybackStateMachineReproTests`（BUG-1b） | 同上（`20618d2`） | 同上 |
 | **JF-03** | `ShuffleOrderIndexProvider` 未排除 `currentIndex` 且多条预取产出重复下标 | `ShuffleOrderIndexProvider.kt:20-31` | 状态机建模 + 不变式核查 | `PlaybackStateMachineReproTests`（BUG-1c） | 同上（`20618d2`） | 同上 |
 | **JF-04** | `RandomOrderIndexProvider` 缺 `size <= 0` 守卫，空队列抛 `IllegalArgumentException` 崩溃 | `RandomOrderIndexProvider.kt:19` | `QueueLifecycle.tla` 2 步反例（`NoCrash`） | `PlaybackStateMachineReproTests`（BUG-1d） | 同上（`20618d2`） | 同上 |
-| **JF-05** | `QueueService.clear()` 漏重置 `removedEntries`，新队列 `estimatedSize` 被旧删除数扣减致提前停播 | `QueueService.kt:146-155` | `QueueLifecycle.tla` 4 步反例（`EstimatedSizeAccurate`） | `PlaybackStateMachineReproTests`（BUG-2a） | `fix/queue-service-lifecycle`<br/>(`796d42e`) | [Issue #6072](https://github.com/jellyfin/jellyfin-androidtv/issues/6072) (`CLOSED`)<br/>[PR #6074](https://github.com/jellyfin/jellyfin-androidtv/pull/6074) (`OPEN`) |
+| **JF-05** | `QueueService.clear()` 漏重置 `removedEntries`，新队列 `estimatedSize` 被旧删除数扣减致提前停播 | `QueueService.kt:146-155` | `QueueLifecycle.tla` 4 步反例（`EstimatedSizeAccurate`） | `PlaybackStateMachineReproTests`（BUG-2a） | `fix/queue-service-lifecycle`<br/>(`796d42e`) | [Issue #6072](https://github.com/jellyfin/jellyfin-androidtv/issues/6072) (`CLOSED`)<br/>[PR #6074](https://github.com/jellyfin/jellyfin-androidtv/pull/6074) (`CLOSED · 触及 AI 政策已撤回/关闭`) |
 | **JF-06** | `QueueService.clear()` 漏调 `orderIndexProvider.reset()`，洗牌切小队列残留大下标中断播放 | `QueueService.kt:146-155` | `QueueLifecycle.tla` 状态交叉检验 | `PlaybackStateMachineReproTests`（BUG-2b） | 同上（`796d42e`） | 同上 |
 | **JF-07** | `QueueService.removeEntry()` 删除当前末项/唯一项未清空 `_entry`，且 `_entryIndex` 错乱/重复写历史 | `QueueService.kt:123-144` | `QueueLifecycle.tla` 2 步反例（`EntryIndexConsistent`） | `PlaybackStateMachineReproTests`（BUG-2c） | 同上（`796d42e`） | 同上（PR 内顺手修空队列 repeat 返回 `-1` 边界） |
 | **JF-08** | `QueueService` 处理 `MediaStreamEnded` 未校验 `queueEntry === _entry.value`，延迟旧事件误跳过新曲 | `QueueService.kt:60-74` | `QueueLifecycle.tla` 4 步反例（`NoStaleStreamEnd`） | `PlaybackStateMachineReproTests`（BUG-2d） | 同上（`796d42e`） | 同上 |
