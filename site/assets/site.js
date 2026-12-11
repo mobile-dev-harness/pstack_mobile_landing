@@ -35,66 +35,15 @@
     }).join('');
   }
 
-  // 0. Excalidraw sketch renderer & Paper <-> Dark board toggle
-  let currentBoard = 'paper';
-  let currentPipeStage = 'discover';
-
-  function bindDynamicSvgInteractions() {
-    document.querySelectorAll('[data-pipe-node]').forEach(function (node) {
-      node.addEventListener('click', function () {
-        selectPipelineStage(node.getAttribute('data-pipe-node'));
-      });
-    });
-
-    document.querySelectorAll('[data-jump-case]').forEach(function (el) {
-      el.addEventListener('click', function () {
-        const id = el.getAttribute('data-jump-case');
-        const card = document.getElementById(id);
-        if (!card) return;
-        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        card.classList.remove('highlight-pulse');
-        void card.offsetWidth;
-        card.classList.add('highlight-pulse');
-        setTimeout(function () {
-          card.classList.remove('highlight-pulse');
-        }, 1800);
-      });
-    });
-  }
-
-  function renderExcalidrawAll() {
-    if (window.PSTACK_DIAGRAMS && window.rough) {
-      window.PSTACK_DIAGRAMS.renderAll(currentBoard, currentPipeStage);
-      bindDynamicSvgInteractions();
-    }
-    document.querySelectorAll('.excalidraw-canvas').forEach(function (c) {
-      c.classList.toggle('board-dark', currentBoard === 'dark');
-    });
-    document.querySelectorAll('[data-board-toggle]').forEach(function (btn) {
-      if (btn.closest('.site-nav')) {
-        btn.textContent = currentBoard === 'paper' ? '画布：手绘白板' : '画布：暗色黑板';
-      } else {
-        btn.textContent = currentBoard === 'paper' ? '切暗板' : '切白板';
-      }
-    });
-  }
-
-  document.querySelectorAll('[data-board-toggle]').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      currentBoard = currentBoard === 'paper' ? 'dark' : 'paper';
-      renderExcalidrawAll();
-    });
-  });
-
   // 1. Pipeline interactive stage switcher
   const pipeTag = document.getElementById('pipeline-explain-tag');
   const pipeText = document.getElementById('pipeline-explain-text');
   const pipeTabs = document.querySelectorAll('[data-pipe-stage]');
+  const pipeNodes = document.querySelectorAll('[data-pipe-node]');
 
   function selectPipelineStage(stage) {
     const info = DATA.pipelineStages[stage];
     if (!info) return;
-    currentPipeStage = stage;
     if (pipeTag) pipeTag.textContent = info.tag;
     if (pipeText) pipeText.textContent = info.text;
 
@@ -104,7 +53,7 @@
       btn.setAttribute('aria-selected', active ? 'true' : 'false');
     });
 
-    document.querySelectorAll('[data-pipe-node]').forEach(function (node) {
+    pipeNodes.forEach(function (node) {
       const active = node.getAttribute('data-pipe-node') === stage;
       node.setAttribute('opacity', active ? '1' : '0.45');
     });
@@ -113,6 +62,11 @@
   pipeTabs.forEach(function (btn) {
     btn.addEventListener('click', function () {
       selectPipelineStage(btn.getAttribute('data-pipe-stage'));
+    });
+  });
+  pipeNodes.forEach(function (node) {
+    node.addEventListener('click', function () {
+      selectPipelineStage(node.getAttribute('data-pipe-node'));
     });
   });
 
@@ -298,7 +252,23 @@
     });
   });
 
-  // 5. Filterable master ledger
+  // 5. Next Player SVG card click -> scroll & pulse highlight dossier
+  document.querySelectorAll('[data-jump-case]').forEach(function (el) {
+    el.addEventListener('click', function () {
+      const id = el.getAttribute('data-jump-case');
+      const card = document.getElementById(id);
+      if (!card) return;
+      card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      card.classList.remove('highlight-pulse');
+      void card.offsetWidth;
+      card.classList.add('highlight-pulse');
+      setTimeout(function () {
+        card.classList.remove('highlight-pulse');
+      }, 1800);
+    });
+  });
+
+  // 6. Filterable master ledger
   const ledgerBody = document.getElementById('ledger-tbody');
   const ledgerCount = document.getElementById('ledger-count');
   const filterBtns = document.querySelectorAll('[data-ledger-filter]');
@@ -335,13 +305,9 @@
     });
   });
 
-  // Initialize defaults (supports ?repo=antennapod|jellyfin|nextplayer&ap=fixed&jf=queue&board=dark)
+  // Initialize defaults (supports ?repo=antennapod|jellyfin|nextplayer&ap=fixed&jf=queue)
   const params = new URLSearchParams(window.location.search);
   const initRepo = params.get('repo');
-  if (params.get('board') === 'dark') {
-    currentBoard = 'dark';
-  }
-  renderExcalidrawAll();
   selectPipelineStage('discover');
   selectRepo(DATA.repos[initRepo] ? initRepo : 'antennapod');
   if (params.get('ap') === 'fixed') {
