@@ -479,10 +479,140 @@ fun \`fileSize listFiles and closing another stream keep shared DiskShare connec
     }
   },
 
+  emulatorProofs: [
+    {
+      id: 'np-01',
+      tabLabel: 'NP-01 · 控制条隐藏',
+      repo: 'Next Player · Issue #2180',
+      title: '后台播放切回前台，控制层 6.5s 后仍卡死不隐藏 vs 干净全屏',
+      subtitle: 'Android 15 (pmv_api35_phone) · MadeAgents/mobile-use Environment · Tier 1 零改码',
+      layout: 'landscape',
+      red: {
+        badge: 'RED · origin/main (17354e9)',
+        caption: '后台切回后等待 6.5s，Play/Pause 覆盖层与状态栏仍卡死在播放画面上（76 个 UI 节点）。',
+        img: './assets/evidence/np01-red.png',
+        metric: 'Play/Pause found = true · total_nodes = 76'
+      },
+      green: {
+        badge: 'GREEN · fix/controls-auto-hide-on-resume (07e1a6f)',
+        caption: '同一套自动化流程下 4s 倒计时正常启动，6.5s 后控制层自动隐藏，进入纯净全屏播放（9 个 UI 节点）。',
+        img: './assets/evidence/np01-green.png',
+        metric: 'Play/Pause found = false · total_nodes = 9'
+      },
+      probeLabel: 'UIAUTOMATOR2 PROBE · controls_after_autohide_wait',
+      probeSnippet: 'RED:   controls_on_resume=true (76 nodes) -> +6.5s -> controls_after_autohide_wait=true  (76 nodes, STUCK)\nGREEN: controls_on_resume=true (76 nodes) -> +6.5s -> controls_after_autohide_wait=false (9 nodes, FULLSCREEN)',
+      specUrl: 'https://github.com/mobile-dev-harness/pstack_mobile_verify/blob/main/repros/nextplayer-np01-controls-autohide.yaml',
+      redVerdictUrl: 'https://github.com/mobile-dev-harness/pstack_mobile_verify/blob/main/evidence/nextplayer-np01-controls-autohide/red/verdict.json',
+      greenVerdictUrl: 'https://github.com/mobile-dev-harness/pstack_mobile_verify/blob/main/evidence/nextplayer-np01-controls-autohide/green/verdict.json'
+    },
+    {
+      id: 'np-03',
+      tabLabel: 'NP-03 · 音量广播',
+      repo: 'Next Player · VolumeState.kt',
+      title: '外部音量广播跳至 93%：左侧音量条卡死在 20 vs 实时跳至 93',
+      subtitle: 'Android 15 (pmv_api35_phone) · VOLUME_CHANGED_ACTION 广播注入 · Tier 1 零改码',
+      layout: 'landscape',
+      red: {
+        badge: 'RED · origin/main (17354e9)',
+        caption: 'STREAM_MUSIC 经 AudioManager 跳至 14/15 (93%)，因接收器绑在旧 player==null 实例，音量条死锁在 20。',
+        img: './assets/evidence/np03-red.png',
+        metric: 'UI Volume Pill = "20" · STREAM_MUSIC = 14/15 (93%)'
+      },
+      green: {
+        badge: 'GREEN · fix/volume-state-receiver-lifecycle (fd98ec5)',
+        caption: 'DisposableEffect(context, volumeState) 随实例重绑广播接收器，收到广播瞬间刷新为 93。',
+        img: './assets/evidence/np03-green.png',
+        metric: 'UI Volume Pill = "93" · STREAM_MUSIC = 14/15 (93%)'
+      },
+      probeLabel: 'UIAUTOMATOR2 + DUMPSYS AUDIO · volume_overlay_after_broadcast',
+      probeSnippet: 'AudioManager: STREAM_MUSIC 3/15 (20%) -> 14/15 (93%) [VOLUME_CHANGED_ACTION]\nRED:   texts=["20"] (found_93=false, stale receiver mutating discarded VolumeState)\nGREEN: texts=["93"] (found_93=true, live VolumeState synced immediately)',
+      specUrl: 'https://github.com/mobile-dev-harness/pstack_mobile_verify/blob/main/repros/nextplayer-np03-volume-broadcast.yaml',
+      redVerdictUrl: 'https://github.com/mobile-dev-harness/pstack_mobile_verify/blob/main/evidence/nextplayer-np03-volume-broadcast/red/verdict.json',
+      greenVerdictUrl: 'https://github.com/mobile-dev-harness/pstack_mobile_verify/blob/main/evidence/nextplayer-np03-volume-broadcast/green/verdict.json'
+    },
+    {
+      id: 'np-06',
+      tabLabel: 'NP-06 · WebDAV 编码',
+      repo: 'Next Player · WebDavClient.kt',
+      title: '含 # ? % [ ] 目录触发 404 截断 vs 正确编码并硬解起播',
+      subtitle: 'Android 15 (pmv_api35_phone) · 内置 LocalWebDavServer + adb reverse · Tier 1 零改码',
+      layout: 'mixed',
+      red: {
+        badge: 'RED · origin/main (17354e9)',
+        caption: '点击 Season #1 [100%] 时，URL 在 # 处被 OkHttp 截断，发出 PROPFIND /Season%20 报 404 Not Found。',
+        img: './assets/evidence/np06-red.png',
+        metric: 'Wire: PROPFIND /Season%20 -> 404 (truncated at #)'
+      },
+      green: {
+        badge: 'GREEN · fix/webdav-url-path-encoding (eeb590d)',
+        caption: '逐段 RFC 3986 百分号编码，先 207 列出 Episode #01?.mp4，点击后经 HTTP 207/200/206 流畅硬解起播。',
+        img: './assets/evidence/np06-green-dir.png',
+        extraImg: './assets/evidence/np06-green-play.png',
+        extraCaption: 'GREEN 播放实录：Episode #01?.mp4 经 WebDAV Range 206 硬解起播（HW · 00:02 / 01:30）',
+        metric: 'Wire: 207 dir-match + 207 file-stat + 200/206 video stream'
+      },
+      probeLabel: 'LOCAL WEBDAV WIRE LEDGER · probe-webdav_requests.json',
+      probeSnippet: 'RED:   PROPFIND /Season%20                                                    -> 404 Not Found\nGREEN: PROPFIND /Season%20%231%20%5B100%25%5D/                                -> 207 dir-match\nGREEN: PROPFIND /Season%20%231%20%5B100%25%5D/Episode%20%2301%3F.mp4          -> 207 file-stat-match\nGREEN: GET      /Season%20%231%20%5B100%25%5D/Episode%20%2301%3F.mp4 (Range)  -> 200 / 206 file-match',
+      specUrl: 'https://github.com/mobile-dev-harness/pstack_mobile_verify/blob/main/repros/nextplayer-np06-webdav-encoding.yaml',
+      redVerdictUrl: 'https://github.com/mobile-dev-harness/pstack_mobile_verify/blob/main/evidence/nextplayer-np06-webdav-encoding/red/verdict.json',
+      greenVerdictUrl: 'https://github.com/mobile-dev-harness/pstack_mobile_verify/blob/main/evidence/nextplayer-np06-webdav-encoding/green/verdict.json'
+    },
+    {
+      id: 'ap-03',
+      tabLabel: 'AP-03 · 摇一摇泄漏',
+      repo: 'AntennaPod · Issue #9001 / PR #9003',
+      title: 'pmv mock shake 注入真实 3.56g 摇动：传感器持续泄漏 vs 即刻注销',
+      subtitle: 'Android 15 (pmv_api35_phone) · adb emu sensor 加速度注入 + dumpsys sensorservice · Tier 1 零改码',
+      layout: 'portrait',
+      red: {
+        badge: 'STEP 1 · 临近到期（00:00:07，ShakeListener 已注册）',
+        caption: '1 分钟定时进入最后 10s 阈值，ShakeListener 注册硬件加速度计（15Hz）；随后注入 pmv mock shake（3.56g）。',
+        img: './assets/evidence/ap03-expiring.png',
+        metric: 'RED 重置后: ShakeListener 触发 11x · active_count = 1 (LEAKED)'
+      },
+      green: {
+        badge: 'STEP 2 · 摇动重置回 00:00:57（GREEN 立即注销传感器）',
+        caption: '修复后 updateRemainingTime() 立即调用 shakeListener.pause()，logcat 仅触发 1 次并记录传感器注销。',
+        img: './assets/evidence/ap03-after-shake.png',
+        metric: 'GREEN 重置后: ShakeListener 触发 1x · active_count = 0 (CLEAN)'
+      },
+      probeLabel: 'DUMPSYS SENSORSERVICE + LOGCAT · sensors_after_shake_reset',
+      probeSnippet: 'RED   (69ed9d1): Detected shake 3.56g (x11) | active_connections=[ShakeListener | uid 10207] (active_count=1)\nGREEN (efa9427): Detected shake 3.56g (x1)  | 08:42:37 - 0x00000000 ShakeListener | active_connections=[] (active_count=0)',
+      specUrl: 'https://github.com/mobile-dev-harness/pstack_mobile_verify/blob/main/repros/antennapod-ap03-shake-leak.yaml',
+      redVerdictUrl: 'https://github.com/mobile-dev-harness/pstack_mobile_verify/blob/main/evidence/antennapod-ap03-shake-leak/red/verdict.json',
+      greenVerdictUrl: 'https://github.com/mobile-dev-harness/pstack_mobile_verify/blob/main/evidence/antennapod-ap03-shake-leak/green/verdict.json'
+    },
+    {
+      id: 'ap-01',
+      tabLabel: 'AP-01 · 僵尸传感器',
+      repo: 'AntennaPod · Issue #9000 / PR #9002',
+      title: '肉眼看截图毫无异常，系统探针抓出播停后 15Hz 隐形耗电泄漏',
+      subtitle: 'Android 15 (pmv_api35_phone) · 内置 LocalPodcastRssServer + dumpsys sensorservice · Tier 1 零改码',
+      layout: 'portrait',
+      red: {
+        badge: 'STEP 1 · 武装 1-Episode 睡眠定时',
+        caption: '通过本地 RSS Mock Server 订阅播客并起播，设定「1 集后停止」睡眠定时，随后拖拽进度条至 99.5% 结尾。',
+        img: './assets/evidence/ap01-armed.png',
+        metric: '拖拽前 sensorservice active_count = 0'
+      },
+      green: {
+        badge: 'STEP 2 · 播放停止且播放器已关闭（纯截图根本看不出泄漏）',
+        caption: '画面上播放已完全停止，但 RED 版的 dumpsys sensorservice 仍挂着 15Hz 加速度计连接；GREEN 版彻底清零。',
+        img: './assets/evidence/ap01-after-seek.png',
+        metric: 'RED active_count = 1 (LEAKED) -> GREEN active_count = 0'
+      },
+      probeLabel: 'WHY SYSTEM PROBES BEAT SCREENSHOT-ONLY VLMS · dumpsys sensorservice',
+      probeSnippet: 'RED   (69ed9d1): Connection #2: de.danoeh.antennapod...ShakeListener | uid 10207 | Goldfish Accelerometer status: active (active_count=1)\nGREEN (47831bc): active_connections=[] (active_count=0 — expiredTimer.stop() cleanly released hardware sensor)',
+      specUrl: 'https://github.com/mobile-dev-harness/pstack_mobile_verify/blob/main/repros/antennapod-ap01-zombie-sleeptimer.yaml',
+      redVerdictUrl: 'https://github.com/mobile-dev-harness/pstack_mobile_verify/blob/main/evidence/antennapod-ap01-zombie-sleeptimer/red/verdict.json',
+      greenVerdictUrl: 'https://github.com/mobile-dev-harness/pstack_mobile_verify/blob/main/evidence/antennapod-ap01-zombie-sleeptimer/green/verdict.json'
+    }
+  ],
+
   ledger: [
-    { id: 'AP-01', repo: 'antennapod', repoLabel: 'AntennaPod', title: 'EpisodeSleepTimer 跳过片尾/拖到结尾泄漏为僵尸定时器（命中 #8712）', file: 'EpisodeSleepTimer.java:31-44 · Media3PlaybackService.java:963-971', method: 'TLC 2 步反例 + Robolectric', status: 'PR #9002 · CI 12/12 ✅', tone: 'green', link: 'https://github.com/AntennaPod/AntennaPod/pull/9002' },
+    { id: 'AP-01', repo: 'antennapod', repoLabel: 'AntennaPod', title: 'EpisodeSleepTimer 跳过片尾/拖到结尾泄漏为僵尸定时器（命中 #8712）', file: 'EpisodeSleepTimer.java:31-44 · Media3PlaybackService.java:963-971', method: 'TLC 2 步反例 + Robolectric + Android 15 真模拟器 ✅', status: 'PR #9002 · CI 12/12 ✅', tone: 'green', link: 'https://github.com/AntennaPod/AntennaPod/pull/9002' },
     { id: 'AP-02', repo: 'antennapod', repoLabel: 'AntennaPod', title: 'EpisodeSleepTimer 自然到期残留死引用阻断自动睡眠定时', file: 'Media3PlaybackService.java:441,882-896', method: 'TLC 2 步反例 + Robolectric', status: 'PR #9002 · CI 12/12 ✅', tone: 'green', link: 'https://github.com/AntennaPod/AntennaPod/pull/9002' },
-    { id: 'AP-03', repo: 'antennapod', repoLabel: 'AntennaPod', title: 'ClockSleepTimer 摇一摇重置或延长后未注销 ShakeListener', file: 'ClockSleepTimer.java:137-147', method: 'TLC 3 步反例 + Robolectric', status: 'PR #9003 · APPROVED', tone: 'green', link: 'https://github.com/AntennaPod/AntennaPod/pull/9003' },
+    { id: 'AP-03', repo: 'antennapod', repoLabel: 'AntennaPod', title: 'ClockSleepTimer 摇一摇重置或延长后未注销 ShakeListener', file: 'ClockSleepTimer.java:137-147', method: 'TLC 3 步反例 + Robolectric + Android 15 摇动实测 ✅', status: 'PR #9003 · APPROVED', tone: 'green', link: 'https://github.com/AntennaPod/AntennaPod/pull/9003' },
     { id: 'JF-01', repo: 'jellyfin', repoLabel: 'Jellyfin TV', title: 'ShuffleOrderIndexProvider 闭区间 (0..size) 产出越界下标 size', file: 'ShuffleOrderIndexProvider.kt:20', method: 'TLC 3 步反例 + Kotest', status: 'PR #6073 · 触及 AI 政策已撤回/关闭', tone: 'red', link: 'https://github.com/jellyfin/jellyfin-androidtv/pull/6073' },
     { id: 'JF-02', repo: 'jellyfin', repoLabel: 'Jellyfin TV', title: 'ShuffleOrderIndexProvider 缓存判断 i < lastIndex 静默丢弃预取曲目', file: 'ShuffleOrderIndexProvider.kt:25', method: '契约审查 + Kotest', status: 'PR #6073 · 触及 AI 政策已撤回/关闭', tone: 'red', link: 'https://github.com/jellyfin/jellyfin-androidtv/pull/6073' },
     { id: 'JF-03', repo: 'jellyfin', repoLabel: 'Jellyfin TV', title: 'ShuffleOrderIndexProvider 未排除 currentIndex 且多条预取产出重复下标', file: 'ShuffleOrderIndexProvider.kt:20-31', method: '状态机建模 + Kotest', status: 'PR #6073 · 触及 AI 政策已撤回/关闭', tone: 'red', link: 'https://github.com/jellyfin/jellyfin-androidtv/pull/6073' },
@@ -493,12 +623,12 @@ fun \`fileSize listFiles and closing another stream keep shared DiskShare connec
     { id: 'JF-08', repo: 'jellyfin', repoLabel: 'Jellyfin TV', title: 'QueueService 未校验过期 MediaStreamEnded 事件致误跳过新曲', file: 'QueueService.kt:60-74', method: 'TLC 4 步反例 + Kotest', status: 'PR #6074 · 触及 AI 政策已撤回/关闭', tone: 'red', link: 'https://github.com/jellyfin/jellyfin-androidtv/pull/6074' },
     { id: 'JF-09', repo: 'jellyfin', repoLabel: 'Jellyfin TV', title: 'MediaStreamService 旧条目 IO 解析失败仍调 queue.next() 跳过新曲', file: 'MediaStreamService.kt:27-86', method: 'TLC 4 步反例 + Kotest', status: '本地已验 · 停推', tone: 'muted', link: 'https://github.com/mobile-dev-harness/pstack_mobile_landing/blob/main/artifacts/jellyfin-androidtv/patches/03-fix-media-stream-service-race.patch' },
     { id: 'JF-10', repo: 'jellyfin', repoLabel: 'Jellyfin TV', title: 'MediaStreamService 旧解析成功/预加载在切歌或停止后拉起旧曲', file: 'MediaStreamService.kt:27-99', method: 'TLC 4/6 步反例 + Kotest', status: '本地已验 · 停推', tone: 'muted', link: 'https://github.com/mobile-dev-harness/pstack_mobile_landing/blob/main/artifacts/jellyfin-androidtv/patches/03-fix-media-stream-service-race.patch' },
-    { id: 'NP-01', repo: 'nextplayer', repoLabel: 'Next Player', title: '上游 Issue #2180：后台播放切回前台后控制栏永不自动隐藏', file: 'ControlsVisibilityState.kt:22-99', method: 'Issue 溯源 + TDD 8/8', status: '本地已验 · 待推 PR', tone: 'amber', link: 'https://github.com/mobile-dev-harness/pstack_mobile_landing/blob/main/artifacts/nextplayer/patches/01-fix-controls-auto-hide-on-resume.patch' },
+    { id: 'NP-01', repo: 'nextplayer', repoLabel: 'Next Player', title: '上游 Issue #2180：后台播放切回前台后控制栏永不自动隐藏', file: 'ControlsVisibilityState.kt:22-99', method: 'Issue 溯源 + TDD 8/8 + Android 15 真模拟器 ✅', status: '模拟器 RED→GREEN ✅', tone: 'green', link: 'https://github.com/mobile-dev-harness/pstack_mobile_verify/blob/main/evidence/nextplayer-np01-controls-autohide/green/verdict.json' },
     { id: 'NP-02', repo: 'nextplayer', repoLabel: 'Next Player', title: '上游 Issue #2157：M3U 含空格/方括号的绝对 URL 被静默丢弃', file: 'M3UParser.kt:42,307-320', method: 'Issue 溯源 + TDD 23/23', status: '本地已验 · 待推 PR', tone: 'amber', link: 'https://github.com/mobile-dev-harness/pstack_mobile_landing/blob/main/artifacts/nextplayer/patches/02-fix-m3u-parser-urls-with-spaces.patch' },
-    { id: 'NP-03', repo: 'nextplayer', repoLabel: 'Next Player', title: '音量键广播接收器永久绑定在已废弃的 player == null 实例', file: 'VolumeState.kt:37-50', method: '白盒审计 + Compose/Robolectric', status: '本地已验 · 待推 PR', tone: 'amber', link: 'https://github.com/mobile-dev-harness/pstack_mobile_landing/blob/main/artifacts/nextplayer/patches/03-fix-volume-state-receiver-lifecycle.patch' },
+    { id: 'NP-03', repo: 'nextplayer', repoLabel: 'Next Player', title: '音量键广播接收器永久绑定在已废弃的 player == null 实例', file: 'VolumeState.kt:37-50', method: '白盒审计 + Compose + Android 15 真模拟器 ✅', status: '模拟器 RED→GREEN ✅', tone: 'green', link: 'https://github.com/mobile-dev-harness/pstack_mobile_verify/blob/main/evidence/nextplayer-np03-volume-broadcast/green/verdict.json' },
     { id: 'NP-04', repo: 'nextplayer', repoLabel: 'Next Player', title: 'SmbClient 提前关闭 smbj 共享缓存 DiskShare 中断播放流及重连泄漏', file: 'SmbClient.kt:82-225', method: '字节码审计 + TDD 9/9', status: '本地已验 · 待推 PR', tone: 'amber', link: 'https://github.com/mobile-dev-harness/pstack_mobile_landing/blob/main/artifacts/nextplayer/patches/04-fix-smb-shared-diskshare-close.patch' },
     { id: 'NP-05', repo: 'nextplayer', repoLabel: 'Next Player', title: 'FtpClient seek 关流 426 / 重连异常跳过 disconnect() 泄漏控制连接', file: 'FtpClient.kt:65-170', method: '异常路径审计 + TDD 4/4', status: '本地已验 · 待推 PR', tone: 'amber', link: 'https://github.com/mobile-dev-harness/pstack_mobile_landing/blob/main/artifacts/nextplayer/patches/05-fix-ftp-control-socket-leak.patch' },
-    { id: 'NP-06', repo: 'nextplayer', repoLabel: 'Next Player', title: 'WebDavClient 路径拼接未做 RFC 3986 编码致含 # ? % [ ] 报 400/404', file: 'WebDavClient.kt:26-40', method: '编码审计 + HttpServer 7/7', status: '本地已验 · 待推 PR', tone: 'amber', link: 'https://github.com/mobile-dev-harness/pstack_mobile_landing/blob/main/artifacts/nextplayer/patches/06-fix-webdav-url-path-encoding.patch' },
+    { id: 'NP-06', repo: 'nextplayer', repoLabel: 'Next Player', title: 'WebDavClient 路径拼接未做 RFC 3986 编码致含 # ? % [ ] 报 400/404', file: 'WebDavClient.kt:26-40', method: '编码审计 + HttpServer + Android 15 真模拟器 ✅', status: '模拟器 RED→GREEN ✅', tone: 'green', link: 'https://github.com/mobile-dev-harness/pstack_mobile_verify/blob/main/evidence/nextplayer-np06-webdav-encoding/green/verdict.json' },
     { id: 'LEAD-01', repo: 'lead', repoLabel: 'Jellyfin TV', title: 'ExoPlayerBackend.stop() 未清 mediaItems 回切缓存曲目可能卡死 STATE_IDLE', file: 'ExoPlayerBackend.kt:249-310', method: 'TLC 7 步反例（未跑实测）', status: '待实机/单测复现', tone: 'blue', link: 'https://github.com/mobile-dev-harness/pstack_mobile_landing/blob/main/artifacts/jellyfin-androidtv/report-backend.md' },
     { id: 'LEAD-02', repo: 'lead', repoLabel: 'Next Player', title: 'DecoderRecoveryManager.onNonDecoderError() 清 state 未清 pendingRetry', file: 'DecoderRecoveryManager.kt:144-147', method: '静态线索（未跑单测）', status: '待单测复现', tone: 'blue', link: 'https://github.com/mobile-dev-harness/pstack_mobile_landing/blob/main/docs/cases/nextplayer.md' }
   ]

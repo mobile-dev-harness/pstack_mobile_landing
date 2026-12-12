@@ -305,7 +305,103 @@
     });
   });
 
-  // Initialize defaults (supports ?repo=antennapod|jellyfin|nextplayer&ap=fixed&jf=queue)
+  // 7. Interactive Android 15 RED -> GREEN Emulator Proof switcher & copy command
+  const emuTabsSlot = document.getElementById('emu-tabs-slot');
+  const emuStageSlot = document.getElementById('emu-stage-slot');
+
+  function renderEmulatorProof(proofId) {
+    if (!emuStageSlot || !DATA.emulatorProofs || !DATA.emulatorProofs.length) return;
+    const item = DATA.emulatorProofs.find(function (p) { return p.id === proofId; }) || DATA.emulatorProofs[0];
+
+    if (emuTabsSlot) {
+      emuTabsSlot.querySelectorAll('[data-emu-id]').forEach(function (btn) {
+        const active = btn.getAttribute('data-emu-id') === item.id;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+    }
+
+    const extraCardHtml = item.green.extraImg
+      ? (
+        '<article class="emu-card emu-card-green">' +
+          '<div class="emu-card-badge">GREEN · 硬件解码实播验证</div>' +
+          '<div class="emu-shot-wrap"><img src="' + esc(item.green.extraImg) + '" alt="' + esc(item.green.extraCaption || item.title) + '" loading="lazy" /></div>' +
+          '<div class="emu-card-foot">' +
+            '<p>' + esc(item.green.extraCaption || '') + '</p>' +
+            '<span class="emu-metric">HW Decoder · HTTP 207 / 200 / 206</span>' +
+          '</div>' +
+        '</article>'
+      )
+      : '';
+
+    emuStageSlot.innerHTML =
+      '<div class="emu-stage-head">' +
+        '<div>' +
+          '<div class="emu-stage-repo">' + esc(item.repo) + '</div>' +
+          '<h3>' + esc(item.title) + '</h3>' +
+          '<div class="emu-stage-sub">' + esc(item.subtitle) + '</div>' +
+        '</div>' +
+        '<div class="emu-stage-links">' +
+          '<a class="mini-link" href="' + esc(item.specUrl) + '" target="_blank" rel="noopener noreferrer">Repro Spec YAML ↗</a>' +
+          '<a class="mini-link" href="' + esc(item.redVerdictUrl) + '" target="_blank" rel="noopener noreferrer">RED verdict.json ↗</a>' +
+          '<a class="mini-link" href="' + esc(item.greenVerdictUrl) + '" target="_blank" rel="noopener noreferrer">GREEN verdict.json ↗</a>' +
+        '</div>' +
+      '</div>' +
+      '<div class="emu-grid layout-' + esc(item.layout) + '">' +
+        '<article class="emu-card emu-card-red">' +
+          '<div class="emu-card-badge">' + esc(item.red.badge) + '</div>' +
+          '<div class="emu-shot-wrap"><img src="' + esc(item.red.img) + '" alt="' + esc(item.red.badge) + '" loading="lazy" /></div>' +
+          '<div class="emu-card-foot">' +
+            '<p>' + esc(item.red.caption) + '</p>' +
+            '<span class="emu-metric">' + esc(item.red.metric) + '</span>' +
+          '</div>' +
+        '</article>' +
+        '<article class="emu-card emu-card-green">' +
+          '<div class="emu-card-badge">' + esc(item.green.badge) + '</div>' +
+          '<div class="emu-shot-wrap"><img src="' + esc(item.green.img) + '" alt="' + esc(item.green.badge) + '" loading="lazy" /></div>' +
+          '<div class="emu-card-foot">' +
+            '<p>' + esc(item.green.caption) + '</p>' +
+            '<span class="emu-metric">' + esc(item.green.metric) + '</span>' +
+          '</div>' +
+        '</article>' +
+        extraCardHtml +
+      '</div>' +
+      '<div class="emu-telemetry">' +
+        '<div class="emu-telemetry-label">' + esc(item.probeLabel) + '</div>' +
+        '<pre>' + esc(item.probeSnippet) + '</pre>' +
+      '</div>';
+  }
+
+  if (emuTabsSlot && DATA.emulatorProofs) {
+    emuTabsSlot.innerHTML = DATA.emulatorProofs.map(function (p, idx) {
+      return '<button type="button" class="emu-tab' + (idx === 0 ? ' active' : '') + '" role="tab" aria-selected="' + (idx === 0 ? 'true' : 'false') + '" data-emu-id="' + esc(p.id) + '">' + esc(p.tabLabel) + '</button>';
+    }).join('');
+
+    emuTabsSlot.querySelectorAll('[data-emu-id]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        renderEmulatorProof(btn.getAttribute('data-emu-id'));
+      });
+    });
+  }
+
+  const copyBtn = document.getElementById('copy-skills-cmd');
+  if (copyBtn) {
+    copyBtn.addEventListener('click', function () {
+      const cmd = copyBtn.getAttribute('data-copy-text') || 'npx skills add mobile-dev-harness/pstack_mobile_verify';
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(cmd).then(function () {
+          copyBtn.textContent = 'Copied ✓';
+          copyBtn.classList.add('copied');
+          setTimeout(function () {
+            copyBtn.textContent = 'Copy';
+            copyBtn.classList.remove('copied');
+          }, 1800);
+        });
+      }
+    });
+  }
+
+  // Initialize defaults (supports ?repo=antennapod|jellyfin|nextplayer&ap=fixed&jf=queue&emu=np-06)
   const params = new URLSearchParams(window.location.search);
   const initRepo = params.get('repo');
   selectPipelineStage('discover');
@@ -318,5 +414,6 @@
     const btn = document.querySelector('[data-jf-mode="queue"]');
     if (btn) btn.click();
   }
+  renderEmulatorProof(params.get('emu') || 'np-01');
   renderLedger('all');
 })();

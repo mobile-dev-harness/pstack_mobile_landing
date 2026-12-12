@@ -19,10 +19,11 @@
       <nav class="site-nav" aria-label="主导航">
         <a href="#methodology">方法论闭环</a>
         <a href="#cases">三大仓库实录</a>
+        <a href="#emulator-proof">真机实证</a>
         <a href="#ledger">全量台账</a>
         <a href="#artifacts">原始档案</a>
-        <a class="nav-cta" href="https://github.com/mobile-dev-harness/pstack_mobile_landing" target="_blank" rel="noopener noreferrer">
-          GitHub <span>↗</span>
+        <a class="nav-cta" href="https://github.com/mobile-dev-harness/pstack_mobile_verify" target="_blank" rel="noopener noreferrer">
+          Verify Harness <span>↗</span>
         </a>
       </nav>
     </div>
@@ -43,18 +44,18 @@
               将 <strong>pstack</strong> 实证工作流（TLA+ / TLC 形式化穷举 + 白盒字节码审计 + 未改动代码复现 + 单职责最小修复）落地到三大活跃 Android 开源媒体客户端，完整沉淀每个问题如何被发现、复现、修复与验证。
             </p>
             <div class="hero-actions">
-              <a class="button button-primary" href="#cases">
-                <span>浏览三大仓库实录</span>
+              <a class="button button-primary" href="#emulator-proof">
+                <span>查看 Android 15 真机实证</span>
                 <span aria-hidden="true">↓</span>
               </a>
-              <a class="button button-ghost" href="#ledger">
-                <span>查看 19+2 全量台账</span>
+              <a class="button button-ghost" href="#cases">
+                <span>浏览三大仓库实录</span>
                 <span aria-hidden="true">→</span>
               </a>
             </div>
             <p class="hero-note">
               核对基线 2026-12-11 · AntennaPod / Jellyfin Android TV / Next Player<br />
-              所有 TLA+ 规范、TLC 反例、复现测试与 11 份 Unified Patch 均已同步归档至 GitHub。
+              所有 TLA+ 规范、11 份 Unified Patch 及 5 组 Android 15 模拟器 RED→GREEN 实证包已全部开源归档。
             </p>
           </div>
 
@@ -781,16 +782,54 @@
       </div>
     </section>
 
-    <!-- SECTION 03: MASTER FILTERABLE LEDGER -->
-    <section class="section" id="ledger" aria-labelledby="ledger-title">
+    <!-- SECTION 03: LIVE ANDROID 15 EMULATOR RED -> GREEN PROOF -->
+    <section class="section" id="emulator-proof" aria-labelledby="emulator-proof-title">
       <div class="container">
         <div class="section-heading">
           <div>
-            <div class="eyebrow">03 / MASTER EVIDENCE LEDGER</div>
+            <div class="eyebrow">03 / LIVE EMULATOR RED → GREEN</div>
+            <h2 id="emulator-proof-title">不止单测，Android 15 真模拟器实锤。</h2>
+          </div>
+          <p>
+            基于配套开源验证框架 <strong>pstack_mobile_verify</strong>（集成 <code>MadeAgents/mobile-use</code> + 离线 Mock Server + 系统硬件探针），对 5 项代表性缺陷在零业务改码前提下完成端到端 RED → GREEN 闭环验证。
+          </p>
+        </div>
+
+        <div class="verify-banner">
+          <div class="verify-banner-copy">
+            <div class="verify-banner-tag">COMPANION AGENT SKILL · ON TOP OF PSTACK</div>
+            <h3>mobile-dev-harness/pstack_mobile_verify</h3>
+            <p>
+              标准多端 Agent Skill + Python CLI（<code>pmv</code>）：封装本地自定义 AVD/Simulator 创建、网络/时钟/加速度计摇动 Mock、<code>git worktree</code> 临时插桩防造假审计与 <code>dumpsys</code> 确定性探针。
+            </p>
+          </div>
+          <div class="verify-banner-actions">
+            <div class="install-cmd-box">
+              <code>npx skills add mobile-dev-harness/pstack_mobile_verify</code>
+              <button type="button" class="copy-cmd-btn" id="copy-skills-cmd" data-copy-text="npx skills add mobile-dev-harness/pstack_mobile_verify">Copy</button>
+            </div>
+            <div class="verify-banner-links">
+              <span>Antigravity: <code>agy plugin install https://github.com/mobile-dev-harness/pstack_mobile_verify</code></span>
+              <a class="mini-link" href="https://github.com/mobile-dev-harness/pstack_mobile_verify" target="_blank" rel="noopener noreferrer">打开 Harness 仓库 ↗</a>
+            </div>
+          </div>
+        </div>
+
+        <div class="emu-tabs" id="emu-tabs-slot" role="tablist" aria-label="选择 Android 15 模拟器实测用例"></div>
+        <div class="emu-stage" id="emu-stage-slot"></div>
+      </div>
+    </section>
+
+    <!-- SECTION 04: MASTER FILTERABLE LEDGER -->
+    <section class="section section-alt" id="ledger" aria-labelledby="ledger-title">
+      <div class="container">
+        <div class="section-heading">
+          <div>
+            <div class="eyebrow">04 / MASTER EVIDENCE LEDGER</div>
             <h2 id="ledger-title">全量 19+2 缺陷与验证矩阵。</h2>
           </div>
           <p>
-            每一条实锤均绑定精确源码位置、复现手段与 Patch / PR 链接；<br />
+            每一条实锤均绑定精确源码位置、复现手段与 Patch / PR / 模拟器 Verdict 链接；<br />
             按仓库或线索筛选核查。
           </p>
         </div>
@@ -826,33 +865,33 @@
         <div class="limits-grid" aria-label="验证边界与未运行检查声明">
           <article>
             <div class="limit-tag">BOUNDARY 01 · ANTENNAPOD</div>
-            <h4>已验 CI 12/12，未做真机手测</h4>
-            <p>本地跑通 <code>:playback:service</code> 全套单测、Checkstyle、SpotBugs 与 Lint；上游 CI 通过 3 组 Unit Test + 5 组 Android 模拟器测试；本地未做真机手工 UI 回归。</p>
+            <h4>CI 12/12 + Android 15 真模拟器实证</h4>
+            <p>除本地 <code>:playback:service</code> 全套单测、Checkstyle/SpotBugs 与上游 CI 12/12 外，<strong>AP-01 与 AP-03 已在 Android 15 模拟器完成 RED→GREEN 实测</strong>（<code>dumpsys sensorservice</code> + 真实摇动注入）；AP-02 仍由 TLC + Robolectric 覆盖。</p>
           </article>
           <article>
             <div class="limit-tag">BOUNDARY 02 · JELLYFIN TV</div>
             <h4>本地 151 tasks 全绿，上游因政策停推</h4>
-            <p>本地通过全仓 <code>./gradlew test</code>（151 tasks）、Detekt 0 告警与 Lint；因触及 Jellyfin LLM/AI 政策，上游外部 CI 未获批准，PR #6073/#6074 已主动撤回关闭且第 3 分支停推；LEAD-01 未跑 ExoPlayer 实测。</p>
+            <p>本地通过全仓 <code>./gradlew test</code>（151 tasks）、Detekt 0 告警与 Lint；因触及 Jellyfin LLM/AI 政策，PR #6073/#6074 已主动关闭且未建 Android TV AVD 实跑；LEAD-01 未跑 ExoPlayer 实测。</p>
           </article>
           <article>
             <div class="limit-tag">BOUNDARY 03 · NEXT PLAYER</div>
-            <h4>模块单测 + ktlint 全绿，待补全仓/模拟器</h4>
-            <p>6 个本地分支均完成对应模块 JVM / Robolectric / 本地 <code>HttpServer</code> 回归测试与 <code>ktlintCheck</code>；尚未跑全仓 <code>test</code>、<code>assembleDebug</code> 与 <code>AGENTS.md</code> 建议的模拟器验证。</p>
+            <h4>3 项已过 Android 15 真模拟器，3 项为模块单测</h4>
+            <p><strong>NP-01 / NP-03 / NP-06 已在 Android 15 模拟器跑通 RED→GREEN</strong>（UIAutomator2、<code>VOLUME_CHANGED_ACTION</code> 广播与本地 WebDAV 抓包实锤）；NP-02 / NP-04 / NP-05 目前以 JVM / Robolectric 单测与 <code>ktlintCheck</code> 验证为主。</p>
           </article>
         </div>
       </div>
     </section>
 
-    <!-- SECTION 04: ARTIFACTS ARCHIVE -->
-    <section class="section section-alt" id="artifacts" aria-labelledby="artifacts-title">
+    <!-- SECTION 05: ARTIFACTS ARCHIVE -->
+    <section class="section" id="artifacts" aria-labelledby="artifacts-title">
       <div class="container">
         <div class="section-heading">
           <div>
-            <div class="eyebrow">04 / VERIFIABLE ARTIFACTS</div>
+            <div class="eyebrow">05 / VERIFIABLE ARTIFACTS</div>
             <h2 id="artifacts-title">所有证据，仓库内原文可查。</h2>
           </div>
           <p>
-            页面之外，全部 TLA+ 模型、TLC 输出报告、复现测试与 11 份 Unified Patch 均以明文归档，可直接 <code>git apply</code> 或用 TLC 复跑。
+            页面之外，全部 TLA+ 模型、TLC 输出报告、11 份 Unified Patch 及 5 组 Android 15 模拟器证据包均以明文归档，可直接 <code>git apply</code> 或用 <code>pmv run</code> 一键复跑。
           </p>
         </div>
 
@@ -897,7 +936,8 @@
         </a>
         <div class="footer-links">
           <a href="https://github.com/mobile-dev-harness" target="_blank" rel="noopener noreferrer">mobile-dev-harness Org</a>
-          <a href="https://github.com/mobile-dev-harness/pstack_mobile_landing" target="_blank" rel="noopener noreferrer">Source Repository</a>
+          <a href="https://github.com/mobile-dev-harness/pstack_mobile_landing" target="_blank" rel="noopener noreferrer">Landing Repo</a>
+          <a href="https://github.com/mobile-dev-harness/pstack_mobile_verify" target="_blank" rel="noopener noreferrer">Verify Harness Repo</a>
           <a href="https://github.com/mobile-dev-harness/pstack_mobile_landing/tree/main/docs" target="_blank" rel="noopener noreferrer">Markdown Docs</a>
           <a href="https://mobile-dev-harness.github.io/mobile-preview-plugin-site/" target="_blank" rel="noopener noreferrer">Mobile Preview Plugin</a>
         </div>

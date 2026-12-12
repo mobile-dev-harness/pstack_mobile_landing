@@ -1139,6 +1139,331 @@ pre code {
   line-height: 1.75;
 }
 
+/* Companion Harness & Live Emulator Proof */
+.verify-banner {
+  margin-bottom: 24px;
+  padding: 20px 24px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(22, 43, 72, 0.92), rgba(14, 27, 46, 0.95));
+  border: 1px solid rgba(96, 165, 250, 0.28);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.verify-banner-copy {
+  max-width: 560px;
+}
+
+.verify-banner-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #6ee7b7;
+  text-transform: uppercase;
+}
+
+.verify-banner-tag::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 10px rgba(52, 211, 153, 0.75);
+}
+
+.verify-banner h3 {
+  margin-top: 6px;
+  font-size: 18px;
+  color: #ffffff;
+}
+
+.verify-banner p {
+  margin-top: 6px;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--muted);
+}
+
+.verify-banner-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 340px;
+  flex: 1 1 360px;
+  max-width: 520px;
+}
+
+.install-cmd-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px 10px 16px;
+  border-radius: 10px;
+  background: #0a1423;
+  border: 1px solid rgba(96, 165, 250, 0.3);
+}
+
+.install-cmd-box code {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  color: #e2efff;
+  white-space: nowrap;
+  overflow-x: auto;
+}
+
+.copy-cmd-btn {
+  flex: 0 0 auto;
+  padding: 6px 12px;
+  border-radius: 7px;
+  border: 1px solid rgba(96, 165, 250, 0.4);
+  background: rgba(59, 130, 246, 0.16);
+  color: #cfe4ff;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.copy-cmd-btn:hover {
+  background: rgba(59, 130, 246, 0.3);
+  border-color: rgba(147, 197, 253, 0.7);
+}
+
+.copy-cmd-btn.copied {
+  background: rgba(16, 185, 129, 0.24);
+  border-color: rgba(52, 211, 153, 0.7);
+  color: #a7f3d0;
+}
+
+.verify-banner-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--faint);
+}
+
+.emu-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.emu-tab {
+  padding: 9px 15px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(17, 32, 54, 0.8);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.emu-tab:hover {
+  border-color: rgba(96, 165, 250, 0.55);
+  color: #ffffff;
+}
+
+.emu-tab.active {
+  background: rgba(59, 130, 246, 0.22);
+  border-color: #60a5fa;
+  color: #ffffff;
+  box-shadow: 0 0 0 1px rgba(96, 165, 250, 0.25) inset;
+}
+
+.emu-stage {
+  border-radius: 18px;
+  background: #101f34;
+  border: 1px solid var(--line);
+  overflow: hidden;
+  box-shadow: 0 22px 54px rgba(4, 10, 20, 0.35);
+}
+
+.emu-stage-head {
+  padding: 18px 24px;
+  border-bottom: 1px solid var(--line-soft);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.emu-stage-repo {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #93c5fd;
+  text-transform: uppercase;
+}
+
+.emu-stage-head h3 {
+  margin-top: 6px;
+  font-size: 19px;
+  color: #ffffff;
+}
+
+.emu-stage-sub {
+  margin-top: 4px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--faint);
+}
+
+.emu-stage-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.emu-grid {
+  padding: 22px 24px;
+  display: grid;
+  gap: 18px;
+  background-image:
+    linear-gradient(rgba(96, 165, 250, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(96, 165, 250, 0.045) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+.emu-grid.layout-landscape,
+.emu-grid.layout-portrait {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.emu-grid.layout-mixed {
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 0.85fr) minmax(0, 1.45fr);
+  align-items: stretch;
+}
+
+.emu-card {
+  border-radius: 14px;
+  background: rgba(11, 22, 38, 0.92);
+  border: 1px solid var(--line-soft);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.emu-card-red {
+  border-color: rgba(248, 113, 113, 0.35);
+}
+
+.emu-card-green {
+  border-color: rgba(52, 211, 153, 0.38);
+}
+
+.emu-card-badge {
+  padding: 10px 14px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.emu-card-red .emu-card-badge {
+  background: rgba(153, 27, 27, 0.32);
+  color: #fecaca;
+}
+
+.emu-card-green .emu-card-badge {
+  background: rgba(6, 95, 70, 0.36);
+  color: #a7f3d0;
+}
+
+.emu-shot-wrap {
+  padding: 14px;
+  background: #08111f;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+}
+
+.emu-shot-wrap img {
+  display: block;
+  max-width: 100%;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+.layout-portrait .emu-shot-wrap img {
+  max-height: 430px;
+  width: auto;
+}
+
+.layout-mixed .emu-shot-wrap img {
+  max-height: 360px;
+  width: auto;
+}
+
+.emu-card-foot {
+  padding: 12px 14px 14px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.emu-card-foot p {
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.emu-metric {
+  margin-top: 8px;
+  display: inline-block;
+  padding: 4px 9px;
+  border-radius: 6px;
+  font-family: var(--mono);
+  font-size: 11px;
+  background: rgba(30, 58, 95, 0.55);
+  color: #dbeafe;
+}
+
+.emu-telemetry {
+  padding: 16px 24px 20px;
+  border-top: 1px solid var(--line-soft);
+  background: #0b1627;
+}
+
+.emu-telemetry-label {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #6ee7b7;
+  text-transform: uppercase;
+  margin-bottom: 8px;
+}
+
+.emu-telemetry pre {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #070f1c;
+  border: 1px solid rgba(96, 165, 250, 0.2);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.65;
+  color: #d6e6ff;
+  overflow-x: auto;
+}
+
 /* Footer */
 .site-footer {
   padding: 44px 0 56px;
@@ -1207,8 +1532,15 @@ pre code {
   .repo-switcher,
   .callout-panel,
   .dossier-stages,
-  .limits-grid {
+  .limits-grid,
+  .emu-grid.layout-landscape,
+  .emu-grid.layout-portrait,
+  .emu-grid.layout-mixed {
     grid-template-columns: 1fr;
+  }
+  .verify-banner-actions {
+    min-width: 0;
+    width: 100%;
   }
   .stage-box {
     border-right: 0;
